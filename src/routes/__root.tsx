@@ -107,7 +107,7 @@ const SECTION_DICT_ROOT: Record<string, { he: string; en: string }> = {
 function trSecLabel(raw: string): string {
   if (!raw) return "";
   const trimmed = raw.trim();
-  const emojiMatch = trimmed.match(/^([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\s]+)(.+)$/u);
+  const emojiMatch = trimmed.match(/^((?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]|\u{FE0F})+)(.+)$/u);
   const prefix = emojiMatch ? emojiMatch[1] : "";
   const core = (emojiMatch ? emojiMatch[2] : trimmed).trim();
   const lang = getI18nState().lang;
@@ -498,6 +498,8 @@ function parseRootMobileAdsConfig(
   };
 }
 
+import { adsTesting, bottomBarOffset, topBarOffset } from "@/lib/admob/mode";
+
 /**
  * Bridges the Google Mobile Ads SDK (@capacitor-community/admob) inside the Android & iOS
  * Capacitor app, automatically hiding native banners on restricted routes (/store, /haraj, etc.).
@@ -514,6 +516,7 @@ function GoogleMobileAdsBridge({
   const initializedRef = useRef(false);
   const bannerVisibleRef = useRef(false);
   const articleVisitsRef = useRef(0);
+  const readTimerRef = useRef<number>(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -561,7 +564,7 @@ function GoogleMobileAdsBridge({
 
         if (!initializedRef.current) {
           initializedRef.current = true;
-          await admob.initialize({ initializeForTesting: false }).catch(() => {});
+          await admob.initialize({ initializeForTesting: adsTesting() }).catch(() => {});
           if (typeof admob.requestTrackingAuthorization === "function") {
             await admob.requestTrackingAuthorization().catch(() => {});
           }
@@ -574,8 +577,8 @@ function GoogleMobileAdsBridge({
             adId: config.bannerAdUnitId,
             adSize: "ADAPTIVE_BANNER",
             position: config.pos === "t" ? "TOP_CENTER" : "BOTTOM_CENTER",
-            margin: config.pos === "b" ? 56 : 0,
-            isTesting: false,
+            margin: config.pos === "t" ? topBarOffset() : bottomBarOffset(),
+            isTesting: adsTesting(),
           })
           .then(() => {
             bannerVisibleRef.current = true;
@@ -591,13 +594,20 @@ function GoogleMobileAdsBridge({
         ) {
           articleVisitsRef.current += 1;
           if (articleVisitsRef.current % 4 === 0) {
-            await admob
-              .prepareInterstitial({
-                adId: config.interstitialAdUnitId,
-                isTesting: false,
-              })
-              .then(() => admob.showInterstitial?.())
-              .catch(() => {});
+            // Shown only after the reader stays on the article for 20 seconds, never on page load.
+            // The timer is cleared when they leave, so a quick bounce shows nothing.
+            window.clearTimeout(readTimerRef.current);
+            readTimerRef.current = window.setTimeout(async () => {
+              try {
+                await admob.prepareInterstitial?.({
+                  adId: config.interstitialAdUnitId,
+                  isTesting: adsTesting(),
+                });
+                await admob.showInterstitial?.();
+              } catch {
+                /* ignore native bridge errors */
+              }
+            }, 20000);
           }
         }
       } catch {
@@ -609,6 +619,7 @@ function GoogleMobileAdsBridge({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(readTimerRef.current);
     };
   }, [
     allowAdsOnPage,
