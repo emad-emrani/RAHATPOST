@@ -783,7 +783,7 @@ async function fetchLeagueEvents(league: LeagueConfig, dateRangeParam: string): 
   const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(league.id)}/scoreboard?dates=${dateRangeParam}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3_800);
-  let espnItems: MatchItem[] = [];
+  const espnItems: MatchItem[] = [];
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,

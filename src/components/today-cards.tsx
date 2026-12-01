@@ -23,6 +23,8 @@ import {
 } from "@/lib/prayer/times";
 import { weatherKind, weatherLabel, type Weather } from "@/lib/weather/types";
 import { tr, trv } from "@/lib/i18n/core";
+import { AnimatedWeatherBar } from "@/components/animated-weather-bar";
+import { visualWeatherState, WEATHER_BAR_LAYOUT } from "@/lib/weather/visual";
 
 /** Ticks every 30 s after hydration; the first render uses the server's time (no mismatch). */
 function useTick(serverNow: number): number {
@@ -195,7 +197,7 @@ export function WeatherCard({ weather }: { weather: Weather | null }) {
                 <span className="text-xs font-bold" dir="ltr">
                   {hourLabel(h.time)}
                 </span>
-                <WeatherIcon code={h.code} isDay={hour >= 6 && hour < 18} className="my-1 size-5" />
+                <WeatherIcon code={h.code} isDay={h.isDay ?? (hour >= 6 && hour < 18)} className="my-1 size-5" />
                 <span className="font-bold" dir="ltr">
                   {trv(h.temp)}°
                 </span>
@@ -226,25 +228,33 @@ export function HomeTodayChips({
 }) {
   const now = useTick(serverNow);
   const next = nextPrayer(now);
+  const prayerName = String(trv(next.name));
+  const prayerTime = formatPrayerTime(next.at);
+  const prayerRemain = countdownAr(next.at - now);
+  if (weather) {
+    return (
+      <AnimatedWeatherBar
+        to="/today"
+        state={visualWeatherState(weather)}
+        layout={WEATHER_BAR_LAYOUT}
+        temp={`${String(trv(weather.temp))}°`}
+        status={weatherLabel(weather.code)}
+        location={tr("رهط • الآن")}
+        prayerName={prayerName}
+        prayerTime={prayerTime}
+        prayerRemain={prayerRemain}
+        ariaLabel={tr("الطقس في رهط: {0} درجة، {1}", weather.temp, weatherLabel(weather.code))}
+      />
+    );
+  }
   return (
     <div className="flex flex-wrap gap-2">
-      {weather ? (
-        <Link
-          to="/today"
-          className="today-chip"
-          aria-label={tr("الطقس في رهط: {0} درجة، {1}", weather.temp, weatherLabel(weather.code))}
-        >
-          <WeatherIcon code={weather.code} isDay={weather.isDay} className="size-5" />
-          <bdi dir="ltr">{trv(weather.temp)}°</bdi>
-          <span className="text-muted">{weatherLabel(weather.code)}</span>
-        </Link>
-      ) : null}
       <Link to="/today" className="today-chip">
         <Moon className="size-5" aria-hidden />
         <span>
-          {trv(next.name)} <bdi dir="ltr">{formatPrayerTime(next.at)}</bdi>
+          {prayerName} <bdi dir="ltr">{prayerTime}</bdi>
         </span>
-        <span className="text-muted">{countdownAr(next.at - now)}</span>
+        <span className="text-muted">{prayerRemain}</span>
       </Link>
     </div>
   );

@@ -1118,7 +1118,7 @@ const REALISTIC_PRESETS: Record<string, { refreshMin: number; offsetMin: number;
   israel: { refreshMin: 7, offsetMin: 2, desc: "أخبار إسرائيل — كل 7 دقائق (بفارق دقيقتين عن المحلي)" },
   sports: { refreshMin: 11, offsetMin: 5, desc: "أخبار الرياضة — كل 11 دقيقة (بفارق 5 دقائق)" },
   tech: { refreshMin: 17, offsetMin: 9, desc: "أخبار التقنية — كل 17 دقيقة (بفارق 9 دقائق)" },
-  weather: { refreshMin: 29, offsetMin: 14, desc: "حالة الطقس — كل 29 دقيقة (بفارق 14 دقيقة)" },
+  weather: { refreshMin: 4, offsetMin: 2, desc: "حالة الطقس — كل 4 دقائق (بفارق دقيقتين)" },
 };
 
 function StaggeredRssScheduleCard() {
@@ -3408,7 +3408,7 @@ function MatchesAdmin() {
             const minVal = matchMin[2].endsWith("\x27") ? matchMin[2] : `${matchMin[2]}\x27`;
             return { s: matchMin[1].trim(), m: minVal };
           }
-          const matchMinFirst = entry.match(/^(\d+(?:\+\d+)?\x27?)\s*[:\-]?\s*(.+)$/);
+          const matchMinFirst = entry.match(/^(\d+(?:\+\d+)?\x27?)\s*[:-]?\s*(.+)$/);
           if (matchMinFirst && matchMinFirst[2].trim()) {
             const minVal = matchMinFirst[1].endsWith("\x27") ? matchMinFirst[1] : `${matchMinFirst[1]}\x27`;
             return { s: matchMinFirst[2].trim(), m: minVal };
@@ -5779,7 +5779,7 @@ function QuickCustomSectionsBar({
 
     if (secItem.inTopBar) {
       const filteredTop = curTop.filter((b) => b.label.trim() !== secItem.name);
-      let nextLinks = encodeTopBarConfig(siteSettings.quickLinks, filteredTop).filter(
+      const nextLinks = encodeTopBarConfig(siteSettings.quickLinks, filteredTop).filter(
         (q) => !(q.title.trim() === secItem.name && q.id.startsWith("sec")),
       );
       nextLinks.push({
@@ -6745,7 +6745,7 @@ type AdMobSdkConfig = {
 function extractAdmobSuffix(raw: string): string {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return "";
-  const afterSep = trimmed.match(/[~\/](\d{6,14})/);
+  const afterSep = trimmed.match(/[~/](\d{6,14})/);
   if (afterSep) return afterSep[1].slice(0, 10);
   const digits = trimmed.match(/^(\d{6,14})$/);
   if (digits) return digits[1].slice(0, 10);
