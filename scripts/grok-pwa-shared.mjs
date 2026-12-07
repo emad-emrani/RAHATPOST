@@ -356,6 +356,7 @@ export function grokOgHeadTags({
   appName = DEFAULT_APP_NAME,
   site = {},
   documentTitle = "",
+  documentOgTitle = "",
   documentDescription = "",
   documentUrl = "",
   documentSiteName = "",
@@ -363,7 +364,7 @@ export function grokOgHeadTags({
   documentImage = "",
   cwd = process.cwd(),
 } = {}) {
-  const title = resolveOgTitle(site, appName, host, documentTitle);
+  const title = documentOgTitle || resolveOgTitle(site, appName, host, documentTitle);
   const publicHost = resolvePublicHost(host);
   const tags = [
     `<meta name="twitter:card" content="summary_large_image">`,
@@ -384,6 +385,14 @@ export function grokOgHeadTags({
     tags.push(`<meta property="og:type" content="x:game">`);
   } else if (documentType) {
     tags.push(`<meta property="og:type" content="${escapeHtml(documentType)}">`);
+  }
+  const ownImage =
+    documentImage && !documentImage.endsWith("/og.jpg") && !documentImage.endsWith("/og.png")
+      ? documentImage
+      : "";
+  if (!publicHost && ownImage) {
+    tags.push(`<meta property="og:image" content="${escapeHtml(ownImage)}">`);
+    tags.push(`<meta name="twitter:image" content="${escapeHtml(ownImage)}">`);
   }
   if (publicHost) {
     const asset = resolveOgCardAsset(site, cwd);
@@ -504,6 +513,7 @@ export function injectGrokPwaHead(html, ctx = {}) {
       appName,
       site,
       documentTitle,
+      documentOgTitle: metaFromDocument(html, "og:title"),
       documentDescription,
       documentUrl,
       documentSiteName,

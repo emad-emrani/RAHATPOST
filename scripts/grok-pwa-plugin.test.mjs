@@ -300,6 +300,7 @@ test("vercel Host without a public hostname emits no og:image", () => {
 
 test("emits og:image for a public host and prefers a custom card", () => {
   const placeholder = injectGrokPwaHead("<html><head></head></html>", {
+    cwd: mkdtempSync(join(tmpdir(), "grok-og-nocard-")),
     appName: "Wild Race",
     host: "wild-race.grok.me",
     site: { title: "Wild Race" },
@@ -321,6 +322,7 @@ test("emits og:image for a public host and prefers a custom card", () => {
 
 test("placeholder og:image appends site.color when it is 6-digit hex", () => {
   const themed = injectGrokPwaHead("<html><head></head></html>", {
+    cwd: mkdtempSync(join(tmpdir(), "grok-og-nocard-")),
     host: "wild-race.grok.me",
     site: { title: "Wild Race", color: "#FF4D2E" },
   });

@@ -107,7 +107,7 @@ const SECTION_DICT_ROOT: Record<string, { he: string; en: string }> = {
 function trSecLabel(raw: string): string {
   if (!raw) return "";
   const trimmed = raw.trim();
-  const emojiMatch = trimmed.match(/^([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\s]+)(.+)$/u);
+  const emojiMatch = trimmed.match(/^((?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]|\u{FE0F})+)(.+)$/u);
   const prefix = emojiMatch ? emojiMatch[1] : "";
   const core = (emojiMatch ? emojiMatch[2] : trimmed).trim();
   const lang = getI18nState().lang;
