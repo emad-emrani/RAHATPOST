@@ -1,5 +1,5 @@
 import { tr } from "@/lib/i18n/core";
-export type WeatherHour = { time: string; temp: number; code: number; rain: number | null };
+export type WeatherHour = { time: string; temp: number; code: number; rain: number | null; isDay?: boolean };
 
 export type Weather = {
   /** ISO time of the reading (Open-Meteo, Asia/Jerusalem local time without offset). */

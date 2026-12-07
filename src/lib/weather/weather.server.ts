@@ -16,7 +16,7 @@ const URL_ =
     longitude: String(RAHAT.lon),
     current:
       "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m",
-    hourly: "temperature_2m,weather_code,precipitation_probability",
+    hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
     daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
     timezone: "Asia/Jerusalem",
     forecast_days: "2",
@@ -40,6 +40,7 @@ async function fetchWeather(): Promise<Weather> {
       temperature_2m: number[];
       weather_code: number[];
       precipitation_probability: (number | null)[];
+      is_day?: number[];
     };
     daily: {
       temperature_2m_max: number[];
@@ -62,6 +63,7 @@ async function fetchWeather(): Promise<Weather> {
       temp: Math.round(j.hourly.temperature_2m[i]),
       code: j.hourly.weather_code[i],
       rain: num(j.hourly.precipitation_probability[i]),
+      isDay: j.hourly.is_day ? Number(j.hourly.is_day[i]) === 1 : undefined,
     });
   }
   return {

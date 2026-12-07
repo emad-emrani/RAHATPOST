@@ -12,11 +12,13 @@ export function clean(v: unknown, max: number, multiline = false): string {
   s = multiline
     ? s
         .replace(/\r\n?/g, "\n")
+        // eslint-disable-next-line no-control-regex
         .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ")
         .replace(/[ \t]+/g, " ")
         .replace(/ *\n */g, "\n")
         .replace(/\n{3,}/g, "\n\n")
-    : s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ");
+    : // eslint-disable-next-line no-control-regex
+      s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ");
   return s.trim().slice(0, max);
 }
 

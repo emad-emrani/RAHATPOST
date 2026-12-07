@@ -631,3 +631,483 @@ html[lang="he"] body {
   background: #100e0c;
   color: var(--color-ink);
 }
+
+/* ---- Animated weather bar (awb) ---- */
+.awb {
+  direction: rtl;
+  width: 100%;
+  margin-block: 0.25rem 0.5rem;
+}
+.awb-link {
+  display: block;
+  border-radius: 1rem;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.awb-link:focus-visible {
+  outline: 2px solid #1f2937;
+  outline-offset: 3px;
+}
+.awb-surface {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid;
+  transform: translateZ(0);
+  transition:
+    background 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.45s ease,
+    border-color 0.55s ease;
+}
+.awb-primary {
+  background: var(--awb-bg);
+  border-color: var(--awb-border);
+  box-shadow: var(--awb-shadow);
+  color: var(--awb-fg);
+}
+.awb-timepill {
+  background: var(--awb-pill-bg);
+  border-color: var(--awb-pill-border);
+  box-shadow: var(--awb-pill-shadow);
+  color: var(--awb-pill-fg);
+}
+.awb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.awb-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.awb-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.08s ease-out;
+  background: radial-gradient(
+    circle at 30% 20%,
+    rgba(255, 255, 255, 0.85),
+    rgba(199, 210, 254, 0.45) 55%,
+    transparent 100%
+  );
+}
+.awb-content {
+  position: relative;
+  z-index: 3;
+}
+.awb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 58px;
+  padding: 0.625rem 0.875rem;
+  border-radius: 1rem;
+}
+.awb-weather,
+.awb-prayer,
+.awb-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.awb-weather {
+  flex-shrink: 0;
+}
+.awb-prayer {
+  min-width: 0;
+}
+.awb-inline {
+  min-width: 0;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+.awb-truncate {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.awb-iconbox,
+.awb-moon-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+}
+.awb-moon-badge {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+}
+.awb-chip {
+  background: var(--awb-chip);
+  backdrop-filter: blur(2px);
+}
+.awb-temp-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  line-height: 1.2;
+}
+.awb-temp {
+  font-size: 1.0625rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.awb-status {
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.awb-meta {
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.awb-subtext {
+  color: var(--awb-sub);
+}
+.awb-accent {
+  color: var(--awb-accent);
+}
+.awb-shadow {
+  text-shadow: var(--awb-tshadow);
+}
+.awb-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 2rem;
+  border-radius: 9999px;
+  background: var(--awb-divider);
+}
+.awb-prayer-text {
+  min-width: 0;
+  line-height: 1.25;
+  text-align: end;
+}
+.awb-prayer-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+.awb-prayer-name {
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.awb-prayer-time {
+  font-size: 0.8125rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.awb-remain {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+.awb-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.awb-split {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.awb-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 9999px;
+}
+.awb-split > .awb-pill:first-child {
+  grid-column: span 5 / span 5;
+}
+.awb-split > .awb-pill:last-child:not(:first-child) {
+  grid-column: span 7 / span 7;
+}
+.awb-sun-orb {
+  position: absolute;
+  inset-block-start: -26px;
+  inset-inline-start: -14px;
+  width: 96px;
+  height: 96px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(254, 240, 138, 0.35) 45%,
+    transparent 72%
+  );
+  animation: awb-pulse 3.6s ease-in-out infinite;
+}
+.awb-sunbeam {
+  position: absolute;
+  inset-block-start: -40%;
+  inset-inline-start: -15%;
+  width: 120px;
+  height: 220%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: rotate(22deg);
+  animation: awb-sweep 5.5s ease-in-out infinite;
+}
+.awb-cloud-strip {
+  position: absolute;
+  inset-block-start: -12px;
+  inset-inline-start: -10%;
+  display: flex;
+  justify-content: space-around;
+  width: 120%;
+  height: 28px;
+  animation: awb-bob 4.2s ease-in-out infinite alternate;
+}
+.awb-puff {
+  width: 72px;
+  height: 26px;
+  border-radius: 9999px;
+  filter: blur(2px);
+  background: radial-gradient(circle at 50% 60%, rgba(148, 163, 184, 0.55), rgba(30, 58, 95, 0.72));
+}
+.awb[data-state="stormy"] .awb-puff {
+  background: radial-gradient(circle at 50% 60%, rgba(99, 102, 241, 0.35), rgba(15, 23, 42, 0.85));
+}
+.awb-drift {
+  position: absolute;
+  inset-inline-start: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.34);
+  filter: blur(1px);
+  animation: awb-drift linear infinite;
+}
+.awb-drift-1 {
+  top: 6px;
+  width: 74px;
+  height: 20px;
+  animation-duration: 13s;
+}
+.awb-drift-2 {
+  top: 24px;
+  width: 96px;
+  height: 22px;
+  animation-duration: 18s;
+  animation-delay: -6s;
+}
+.awb-drift-3 {
+  top: 12px;
+  width: 58px;
+  height: 16px;
+  animation-duration: 11s;
+  animation-delay: -3s;
+}
+.awb-spin {
+  transform-origin: center;
+  animation: awb-spin 14s linear infinite;
+}
+.awb-float {
+  animation: awb-float 2.8s ease-in-out infinite;
+}
+.awb-bolt {
+  animation: awb-bolt 3.2s ease-in-out infinite;
+}
+.awb-moon {
+  animation: awb-moon 4s ease-in-out infinite;
+}
+
+/* ---- Themes (one palette per visual state) ---- */
+.awb[data-state="sunny"] {
+  --awb-bg: linear-gradient(115deg, #f59e0b 0%, #fbbf24 42%, #fde68a 78%, #fff8dc 100%);
+  --awb-border: rgba(245, 158, 11, 0.42);
+  --awb-shadow: 0 8px 22px -6px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --awb-fg: #422006;
+  --awb-sub: rgba(66, 32, 6, 0.78);
+  --awb-chip: rgba(255, 255, 255, 0.46);
+  --awb-divider: rgba(120, 53, 15, 0.16);
+  --awb-accent: #b45309;
+  --awb-pill-bg: linear-gradient(125deg, #fffdf5 0%, #fef3c7 100%);
+  --awb-pill-border: rgba(245, 180, 40, 0.45);
+  --awb-pill-shadow: 0 6px 18px -6px rgba(217, 151, 20, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --awb-pill-fg: #451a03;
+  --awb-tshadow: none;
+}
+.awb[data-state="rainy"] {
+  --awb-bg: linear-gradient(120deg, #162e4d 0%, #1e4470 50%, #2b5e8f 100%);
+  --awb-border: rgba(125, 211, 252, 0.28);
+  --awb-shadow: 0 10px 24px -6px rgba(22, 46, 77, 0.5), inset 0 1px 0 rgba(186, 230, 253, 0.2);
+  --awb-fg: #ffffff;
+  --awb-sub: rgba(224, 242, 254, 0.85);
+  --awb-chip: rgba(15, 23, 42, 0.28);
+  --awb-divider: rgba(255, 255, 255, 0.2);
+  --awb-accent: #7dd3fc;
+  --awb-pill-bg: linear-gradient(125deg, #1a365d 0%, #244b7a 100%);
+  --awb-pill-border: rgba(125, 211, 252, 0.25);
+  --awb-pill-shadow: 0 8px 18px -6px rgba(22, 46, 77, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --awb-pill-fg: #f8fafc;
+  --awb-tshadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.awb[data-state="cloudy"] {
+  --awb-bg: linear-gradient(120deg, #2563eb 0%, #3b82f6 48%, #60a5fa 100%);
+  --awb-border: rgba(191, 219, 254, 0.45);
+  --awb-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --awb-fg: #ffffff;
+  --awb-sub: rgba(239, 246, 255, 0.9);
+  --awb-chip: rgba(15, 23, 42, 0.16);
+  --awb-divider: rgba(255, 255, 255, 0.28);
+  --awb-accent: #fde047;
+  --awb-pill-bg: linear-gradient(125deg, #eff6ff 0%, #dbeafe 100%);
+  --awb-pill-border: rgba(96, 165, 250, 0.42);
+  --awb-pill-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --awb-pill-fg: #1e3a8a;
+  --awb-tshadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.awb[data-state="stormy"] {
+  --awb-bg: linear-gradient(125deg, #0b1120 0%, #1e1b4b 50%, #312e81 100%);
+  --awb-border: rgba(165, 180, 252, 0.3);
+  --awb-shadow: 0 10px 26px -5px rgba(15, 23, 42, 0.6), inset 0 1px 0 rgba(199, 210, 254, 0.16);
+  --awb-fg: #ffffff;
+  --awb-sub: rgba(224, 231, 255, 0.84);
+  --awb-chip: rgba(15, 23, 42, 0.38);
+  --awb-divider: rgba(255, 255, 255, 0.18);
+  --awb-accent: #fde047;
+  --awb-pill-bg: linear-gradient(125deg, #141532 0%, #232056 100%);
+  --awb-pill-border: rgba(165, 180, 252, 0.26);
+  --awb-pill-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --awb-pill-fg: #f8fafc;
+  --awb-tshadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.awb[data-state="night"] {
+  --awb-bg: linear-gradient(125deg, #070b1e 0%, #131b42 52%, #1e295e 100%);
+  --awb-border: rgba(148, 163, 184, 0.28);
+  --awb-shadow: 0 10px 26px -6px rgba(7, 11, 30, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --awb-fg: #f8fafc;
+  --awb-sub: rgba(203, 213, 225, 0.85);
+  --awb-chip: rgba(7, 11, 30, 0.34);
+  --awb-divider: rgba(255, 255, 255, 0.16);
+  --awb-accent: #fde68a;
+  --awb-pill-bg: linear-gradient(125deg, #0e1535 0%, #1b2552 100%);
+  --awb-pill-border: rgba(148, 163, 184, 0.25);
+  --awb-pill-shadow: 0 8px 18px -6px rgba(7, 11, 30, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --awb-pill-fg: #f1f5f9;
+  --awb-tshadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* ---- Keyframes ---- */
+@keyframes awb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+}
+@keyframes awb-sweep {
+  0% {
+    transform: translateX(120px) rotate(22deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(-420px) rotate(22deg);
+    opacity: 0;
+  }
+}
+@keyframes awb-bob {
+  0% {
+    transform: translate(-8px, 0);
+  }
+  100% {
+    transform: translate(10px, 2.5px);
+  }
+}
+@keyframes awb-drift {
+  0% {
+    transform: translateX(110px);
+    opacity: 0;
+  }
+  12%,
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(-420px);
+    opacity: 0;
+  }
+}
+@keyframes awb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes awb-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes awb-bolt {
+  0%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 0.25;
+  }
+  80% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 0.4;
+  }
+  88% {
+    opacity: 1;
+  }
+}
+@keyframes awb-moon {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(253, 230, 138, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(253, 230, 138, 0.95));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .awb *,
+  .awb *::before,
+  .awb *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
