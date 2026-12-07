@@ -1,8 +1,48 @@
+# Dependencies
 node_modules/
-.node_modules.lock
-.vercel/
-.tanstack/
+mobile/node_modules/
+server/node_modules/
+
+# Build outputs
 dist/
-.env*
+dist-ssr/
+build/
+*.local
+
+# Environment & Secrets
+.env
+.env.*
 !.env.example
-.vercel
+
+# AI Tools & Internal Metadata
+.grok/
+.project_id
+PROMPT.md
+
+# Heavy Media & Local Attachments
+attachments/
+*.zip
+*.tar.gz
+
+# Mobile Build Artifacts
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/ios/Pods/
+mobile/ios/build/
+ios/Pods/
+ios/build/
+*.apk
+*.aab
+*.ipa
+*.jks
+*.keystore
+
+# Deployment & Logs
+.vercel/
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
