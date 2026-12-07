@@ -1,4 +1,43 @@
-// خدمة إعلانات Google AdMob الرسمية لتطبيق رهط بوست (iOS & Android)
+ ?? 58,
+        isTesting,
+      });
+    }
+
+    // 4. تجهيز الإعلان البيني (Interstitial) مسبقاً في الخلفية
+    const interstitialId =
+      platform === 'ios'
+        ? (options.iosInterstitialId || RAHATPOST_ADMOB_IDS.iosInterstitialId)
+        : (options.androidInterstitialId || '');
+
+    if (interstitialId && AdMob.prepareInterstitial) {
+      await AdMob.prepareInterstitial({
+        adId: interstitialId,
+        isTesting,
+      });
+      interstitialReady = true;
+    }
+  } catch (err) {
+
+export async function maybeShowRahatPostInterstitial(): Promise<void> {
+  if (!adsInitialized || !interstitialReady || typeof window === 'undefined') return;
+  const now = Date.now();
+  if (now - lastInterstitialShownAt < INTERSTITIAL_COOLDOWN_MS) return;
+
+  try {
+    const admobPkg = '@capacitor-community/admob';
+    const { AdMob } = await import(/* @vite-ignore */ admobPkg);
+    lastInterstitialShownAt = now;
+    interstitialReady = false;
+    await AdMob.showInterstitial();
+
+    // إعادة تحضير الإعلان البيني التالي
+    await AdMob.prepareInterstitial({
+      adId: RAHATPOST_ADMOB_IDS.iosInterstitialId,
+      isTesting: false,
+    });
+    interstitialReady = true;
+  } catch (err) {
+    // خدمة إعلانات Google AdMob الرسمية لتطبيق رهط بوست (iOS & Android)
 export const RAHATPOST_ADMOB_IDS = {
   iosAppId: 'ca-app-pub-3208893837455367~8886366535',
   iosBannerId: 'ca-app-pub-3208893837455367/8546954170',
@@ -7,8 +46,8 @@ export const RAHATPOST_ADMOB_IDS = {
 
 let adsInitialized = false;
 let interstitialReady = false;
-let lastInterstitialShownAt = Date.now(); // نبدأ العد بعد فتح التطبيق لمنع الإعلان الفوري المزعج
-const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // فاصل 3 دقائق بين كل إعلان بيني
+let lastInterstitialShownAt = Date.now();
+const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000;
 
 export interface AdMobInitOptions {
   iosBannerId?: string;
@@ -36,7 +75,6 @@ export async function initRahatPostAppAds(options: AdMobInitOptions = {}): Promi
     const platform = cap.getPlatform ? cap.getPlatform() : 'web';
     const isTesting = Boolean(options.isTesting);
 
-    // 1. طلب إذن التتبع الرسمي لآبل (ATT) على iOS قبل تهيئة الإعلان
     if (platform === 'ios' && AdMob.trackingAuthorizationStatus) {
       try {
         const status = await AdMob.trackingAuthorizationStatus();
@@ -45,17 +83,15 @@ export async function initRahatPostAppAds(options: AdMobInitOptions = {}): Promi
           await AdMob.requestTrackingAuthorization();
         }
       } catch {
-        // متابعة التشغيل حتى لو تم رفض التتبع (إعلانات غير مخصصة عبر SKAdNetwork)
+        // متابعة التشغيل عبر SKAdNetwork حتى عند رفض التتبع
       }
     }
 
-    // 2. تهيئة حزمة AdMob بالوضع الحقيقي
     await AdMob.initialize({
       initializeForTesting: isTesting,
     });
     adsInitialized = true;
 
-    // 3. عرض إعلان البانر السفلي المتكيف
     const bannerId =
       platform === 'ios'
         ? (options.iosBannerId || RAHATPOST_ADMOB_IDS.iosBannerId)
@@ -71,7 +107,6 @@ export async function initRahatPostAppAds(options: AdMobInitOptions = {}): Promi
       });
     }
 
-    // 4. تجهيز الإعلان البيني (Interstitial) مسبقاً في الخلفية
     const interstitialId =
       platform === 'ios'
         ? (options.iosInterstitialId || RAHATPOST_ADMOB_IDS.iosInterstitialId)
@@ -101,7 +136,6 @@ export async function maybeShowRahatPostInterstitial(): Promise<void> {
     interstitialReady = false;
     await AdMob.showInterstitial();
 
-    // إعادة تحضير الإعلان البيني التالي
     await AdMob.prepareInterstitial({
       adId: RAHATPOST_ADMOB_IDS.iosInterstitialId,
       isTesting: false,

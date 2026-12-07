@@ -1,91 +1,109 @@
-# Codemagic CI for the store apps in mobile/ (Capacitor). See mobile/STORE-RELEASE.md.
-#
-# One-time setup in https://codemagic.io (free tier includes macOS build minutes):
-#  1. Add this GitHub repo as an app (it picks up this file).
-#  2. Teams → Integrations → Developer Portal → add an App Store Connect API key
-#     (App Store Connect → Users and Access → Integrations → Keys, role "App Manager").
-#     Name it exactly:  rahatpost-asc
-#  3. Code signing identities → iOS → let Codemagic generate/fetch an "App Store" distribution
-#     certificate + profile for com.rahatpost.app (the App ID must have Associated Domains on).
-#  4. (Android, optional) Code signing identities → Android keystores → upload
-#     rahatpost-upload.jks with reference name  rahatpost_upload
-#  5. Start the "iOS → TestFlight" workflow.
-
 workflows:
-  ios-testflight:
-    name: iOS → TestFlight
+  rahatpost-ios-release:
+    name: RahatPost iOS (App Store & AdMob Ready)
     max_build_duration: 60
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: rahatpost-asc
+      app_store_connect: RahatPost_AppStore_Key
     environment:
-      node: 20
-      xcode: latest
-      cocoapods: default
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.rahatpost.app
       vars:
-        XCODE_WORKSPACE: mobile/ios/App/App.xcworkspace
-        XCODE_SCHEME: App
-        APP_STORE_APPLE_ID: "" # numeric Apple ID of the app (App Store Connect → App Information); optional
-    triggering:
-      events: [] # manual runs only
+        MOBILE_DIR: "mobile"
+        XCODE_WORKSPACE: "mobile/ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
+        ADMOB_IOS_APP_ID: $ADMOB_IOS_APP_ID
+        APP_STORE_APPLE_ID: $APP_STORE_APPLE_ID
+      node: 22
+      xcode: latest
+      cocoapods: default
     scripts:
-      - name: Install Capacitor
-        script: cd mobile && npm install
-      - name: Sync web config + plugins into the iOS project
-        script: cd mobile && npx cap sync ios
-      - name: CocoaPods
-        script: cd mobile/ios/App && pod install
-      - name: Use the App Store provisioning profile
-        script: xcode-project use-profiles
-      - name: Build number = latest TestFlight build + 1 (or Codemagic's counter)
+      - name: Build Web Assets
         script: |
-          NEXT="$BUILD_NUMBER"
-          if [ -n "$APP_STORE_APPLE_ID" ]; then
-            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
-            NEXT=$((LATEST + 1))
+          npm ci
+          npm run build
+      - name: Sync Capacitor iOS
+        script: |
+          if [ -d "$MOBILE_DIR" ] && [ -f "$MOBILE_DIR/package.json" ]; then
+            cd "$MOBILE_DIR" && npm ci && npx cap sync ios
+          else
+            npx cap sync ios
           fi
-          cd mobile/ios/App && agvtool new-version -all "$NEXT"
-      - name: Build IPA
+      - name: Inject Apple ATT, AdMob & Privacy Manifest
         script: |
-          xcode-project build-ipa \
-            --workspace "$XCODE_WORKSPACE" \
-            --scheme "$XCODE_SCHEME"
+          PLIST_PATH="$CM_BUILD_DIR/$MOBILE_DIR/ios/App/App/Info.plist"
+          [ ! -f "$PLIST_PATH" ] && PLIST_PATH="$CM_BUILD_DIR/ios/App/App/Info.plist"
+          APP_DIR=$(dirname "$PLIST_PATH")
+
+          if [ -n "$ADMOB_IOS_APP_ID" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :GADApplicationIdentifier" "$PLIST_PATH" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :GADApplicationIdentifier string $ADMOB_IOS_APP_ID" "$PLIST_PATH"
+          fi
+
+          ATT_MSG="نستخدم هذا المعرّف لعرض إعلانات محلية ملائمة لاهتماماتك في رهط والنقب ودعم استمرارية تقديم الأخبار مجاناً."
+          /usr/libexec/PlistBuddy -c "Delete :NSUserTrackingUsageDescription" "$PLIST_PATH" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSUserTrackingUsageDescription string '$ATT_MSG'" "$PLIST_PATH"
+
+          /usr/libexec/PlistBuddy -c "Delete :SKAdNetworkItems" "$PLIST_PATH" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems array" "$PLIST_PATH"
+          /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:0 dict" "$PLIST_PATH"
+          /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:0:SKAdNetworkIdentifier string cstr6suwn9.skadnetwork" "$PLIST_PATH"
+
+          /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$PLIST_PATH" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST_PATH"
+
+          if [ ! -f "$APP_DIR/PrivacyInfo.xcprivacy" ]; then
+            cat << 'PRIV' > "$APP_DIR/PrivacyInfo.xcprivacy"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>NSPrivacyTracking</key>
+            <true/>
+            <key>NSPrivacyTrackingDomains</key>
+            <array/>
+            <key>NSPrivacyCollectedDataTypes</key>
+            <array>
+              <dict>
+                <key>NSPrivacyCollectedDataType</key>
+                <string>NSPrivacyCollectedDataTypeDeviceID</string>
+                <key>NSPrivacyCollectedDataTypeLinked</key>
+                <false/>
+                <key>NSPrivacyCollectedDataTypeTracking</key>
+                <true/>
+                <key>NSPrivacyCollectedDataTypePurposes</key>
+                <array>
+                  <string>NSPrivacyCollectedDataTypePurposeThirdPartyAdvertising</string>
+                </array>
+              </dict>
+            </array>
+            <key>NSPrivacyAccessedAPITypes</key>
+            <array>
+              <dict>
+                <key>NSPrivacyAccessedAPIType</key>
+                <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+                <key>NSPrivacyAccessedAPITypeReasons</key>
+                <array>
+                  <string>CA92.1</string>
+                </array>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          PRIV
+          fi
+      - name: Install Pods & Build Signed IPA
+        script: |
+          IOS_DIR="$CM_BUILD_DIR/$MOBILE_DIR/ios/App"
+          [ ! -d "$IOS_DIR" ] && IOS_DIR="$CM_BUILD_DIR/ios/App"
+          cd "$IOS_DIR" && pod install --repo-update
+          cd "$CM_BUILD_DIR"
+          xcode-project use-profiles
+          xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
     artifacts:
       - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
     publishing:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
-        # submit_to_app_store: true   # turn on once TestFlight looks good
-
-  android-release:
-    name: Android → signed AAB
-    max_build_duration: 30
-    instance_type: linux_x2
-    environment:
-      node: 20
-      java: 21
-      android_signing:
-        - rahatpost_upload
-    triggering:
-      events: []
-    scripts:
-      - name: Install Capacitor + sync
-        script: cd mobile && npm install && npx cap sync android
-      - name: Keystore properties for Gradle
-        script: |
-          cat > "$CM_BUILD_DIR/keystore.properties" <<PROPS
-          storeFile=$CM_KEYSTORE_PATH
-          storePassword=$CM_KEYSTORE_PASSWORD
-          keyAlias=$CM_KEY_ALIAS
-          keyPassword=$CM_KEY_PASSWORD
-          PROPS
-          echo "RAHATPOST_KEYSTORE_PROPERTIES=$CM_BUILD_DIR/keystore.properties" >> "$CM_ENV"
-      - name: Build AAB
-        script: cd mobile/android && ./gradlew bundleRelease
-    artifacts:
-      - mobile/android/app/build/outputs/bundle/release/*.aab
