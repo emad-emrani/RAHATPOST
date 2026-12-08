@@ -65,7 +65,7 @@ export interface WeekDayMeta {
   isTomorrow: boolean;
 }
 
-export let DETECTED_MATCHES_PATH = '/matches';
+export let DETECTED_MATCHES_PATH = '/sports-news';
 
 export function setDetectedMatchesPath(pathStr: string): void {
   if (pathStr && pathStr.startsWith('/')) {
@@ -832,37 +832,20 @@ export function navigateToMatchesSmart(
   targetPath?: string
 ): void {
   if (typeof window === 'undefined') return;
-  const basePath = targetPath || DETECTED_MATCHES_PATH || '/matches';
-  const query = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
+  let basePath = targetPath || DETECTED_MATCHES_PATH || '/matches';
 
-  window.dispatchEvent(
-    new CustomEvent('rahatpost-open-matches', { detail: { matchId } })
-  );
-
-  const buttons = Array.from(document.querySelectorAll('button, a'));
-  const navBtn = buttons.find((el) => {
-    const txt = (el.textContent || '').trim();
-    return txt === 'بث مباريات' || txt === 'المباريات';
-  });
-
-  if (navBtn && navBtn instanceof HTMLElement) {
-    if (matchId) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('match', matchId);
-      window.history.replaceState({}, '', url.toString());
+  if (!targetPath && typeof document !== 'undefined') {
+    const links = Array.from(document.querySelectorAll('nav a[href], a[href]'));
+    const foundLink = links.find((el) => {
+      const txt = (el.textContent || '').trim();
+      return txt === 'بث مباريات' || txt === 'المباريات';
+    });
+    const liveHref = foundLink?.getAttribute('href');
+    if (liveHref && liveHref.startsWith('/')) {
+      basePath = liveHref.split('?')[0];
     }
-    navBtn.click();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
   }
 
-  if (window.location.hash.startsWith('#/')) {
-    window.location.hash = `#${basePath}${query}`;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-
-  window.history.pushState({}, '', `${basePath}${query}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const query = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
+  window.location.href = `${basePath}${query}`;
 }

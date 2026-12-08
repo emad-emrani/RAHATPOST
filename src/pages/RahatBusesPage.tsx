@@ -1,4 +1,4 @@
-import * as React from 'react';
+import React from 'react';
 import {
   BUS_ROUTE_TYPE_META,
   getNextDepartureInfo,
@@ -43,11 +43,13 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
     };
   }, []);
 
+  // All lines sorted numerically for the top quick-jump number bar
   const numericOrderedBuses = React.useMemo(
     () => sortRahatBuses(buses, 'number-asc', now),
     [buses, now]
   );
 
+  // Filtered and user-sorted buses list
   const displayedBuses = React.useMemo(() => {
     const filtered = buses.filter((b) => {
       if (routeFilter !== 'all' && b.routeType !== routeFilter) return false;
@@ -86,6 +88,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
       className="min-h-screen bg-slate-50 dark:bg-slate-950 py-6 px-4 md:px-8"
     >
       <div className="max-w-7xl mx-auto space-y-6">
+        {/* 1. Modern Transit Station Hero Board */}
         <header className="bg-gradient-to-l from-slate-900 via-slate-800 to-emerald-950 rounded-3xl p-6 md:p-8 text-white shadow-lg space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -110,6 +113,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
             </div>
           </div>
 
+          {/* Quick-Select Sorted Bus Numbers Bar */}
           <div className="pt-4 border-t border-white/10">
             <div className="text-xs font-extrabold text-slate-300 mb-2.5">
               اختر رقم الحافلة مباشرة (مرتبة تصاعدياً):
@@ -141,6 +145,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
           </div>
         </header>
 
+        {/* 2. Selected Bus Full Information Spotlight */}
         {selectedBus && (() => {
           const meta = BUS_ROUTE_TYPE_META[selectedBus.routeType];
           const dep = getNextDepartureInfo(selectedBus, now);
@@ -148,6 +153,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
           return (
             <section className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-emerald-500/80 shadow-md overflow-hidden">
               <div className="p-6 md:p-7 space-y-6">
+                {/* Spotlight Top Header: Oversized Bus Number + Core Specs */}
                 <div className="flex flex-wrap items-start justify-between gap-5">
                   <div className="flex items-center gap-4 sm:gap-5">
                     <div
@@ -196,6 +202,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                     </div>
                   </div>
 
+                  {/* Quick Key Info Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
                     <div className="bg-slate-50 dark:bg-slate-800/80 rounded-2xl px-3.5 py-2.5 border border-slate-200/70 dark:border-slate-700">
                       <div className="text-[11px] text-slate-500 font-bold">
@@ -235,6 +242,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                   </div>
                 </div>
 
+                {/* Upcoming Departures Strip */}
                 {dep.upcomingTimes.length > 0 && (
                   <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200">
@@ -257,6 +265,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                   </div>
                 )}
 
+                {/* Ordered Stations Timeline */}
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white mb-3">
                     📍 مسار ومحطات خط {selectedBus.lineNumber} بالترتيب ({selectedBus.mainStops.length} محطات رئيسية):
@@ -281,6 +290,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                   </div>
                 </div>
 
+                {/* Platform, Weekend & Passenger Alert Footer */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-bold">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300">
                     🚏 <strong className="font-black">المحطة / الرصيف:</strong>{' '}
@@ -300,6 +310,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
           );
         })()}
 
+        {/* 3. Search, Filter & Ordering Toolbar */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-3 shadow-sm">
           <input
             type="search"
@@ -343,6 +354,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
           </select>
         </div>
 
+        {/* 4. All Sorted Bus Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {displayedBuses.map((bus) => {
             const meta = BUS_ROUTE_TYPE_META[bus.routeType];
@@ -365,6 +377,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                 }`}
               >
                 <div className="flex items-start gap-4">
+                  {/* Prominent Bus Number */}
                   <div
                     style={{ background: meta.shieldBg }}
                     className="w-20 h-20 rounded-2xl text-white shadow-md flex flex-col items-center justify-center shrink-0"
@@ -411,6 +424,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                   </div>
                 </div>
 
+                {/* Stops Preview */}
                 <div className="flex flex-wrap gap-1.5">
                   {bus.mainStops.map((stop, idx) => (
                     <span
@@ -422,6 +436,7 @@ export const RahatBusesPage: React.FC<RahatBusesPageProps> = ({
                   ))}
                 </div>
 
+                {/* Bus Metadata Footer */}
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-slate-600 dark:text-slate-300">
                   <span>
                     🕒 العمل: {bus.firstBus} - {bus.lastBus}

@@ -13,6 +13,8 @@ import { breadcrumbLd, seo } from "@/lib/seo";
 import { tr, trv } from "@/lib/i18n/core";
 import { useSiteSettings } from "@/lib/site-settings/context";
 import { parseDirectoryHub } from "@/lib/site-settings/types";
+import * as __RpReact from 'react';
+import { RahatDirectoryPage as __RpTargetPage } from '../pages/RahatDirectoryPage';
 
 export const Route = createFileRoute("/directory/")({
   head: () =>
@@ -34,7 +36,7 @@ export const Route = createFileRoute("/directory/")({
     }),
   loader: () => getApprovedEntries(),
   staleTime: 60_000,
-  component: DirectoryPage,
+  component: __RpWiredRouteComponent,
 });
 
 function DirectoryPage() {
@@ -169,3 +171,6 @@ function DirectoryPage() {
     </Shell>
   );
 }
+
+export const __rpPreservedLegacyRouteComp: (props: any) => any = DirectoryPage;
+const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

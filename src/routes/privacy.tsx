@@ -5,6 +5,8 @@ import { tr, trv } from "@/lib/i18n/core";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { CONTACT_EMAIL, POLICY_UPDATED } from "@/lib/site";
 import { useSiteSettings } from "@/lib/site-settings/context";
+import * as __RpReact from 'react';
+import { RahatDirectoryPage as __RpTargetPage } from '../pages/RahatDirectoryPage';
 
 export const Route = createFileRoute("/privacy")({
   head: () =>
@@ -18,7 +20,7 @@ export const Route = createFileRoute("/privacy")({
         breadcrumbLd([{ name: tr("سياسة الخصوصية ومن نحن"), path: "/privacy" }]),
       ],
     }),
-  component: PrivacyPage,
+  component: __RpWiredRouteComponent,
 });
 
 function PrivacyPage() {
@@ -186,3 +188,6 @@ function PrivacyPage() {
     </Shell>
   );
 }
+
+export const __rpPreservedLegacyRouteComp: (props: any) => any = PrivacyPage;
+const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

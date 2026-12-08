@@ -1,4 +1,4 @@
-import * as React from 'react';
+import React from 'react';
 import {
   BUS_ROUTE_TYPE_META,
   loadRahatBuses,
@@ -133,6 +133,7 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
       dir="rtl"
       className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 md:p-6 shadow-sm space-y-5"
     >
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
           <h3 className="text-lg md:text-xl font-black text-slate-900 dark:text-white">
@@ -168,6 +169,7 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Right Column: Ordered Bus List with Quick Up/Down Sorting */}
         <div className="lg:col-span-4 space-y-2 max-h-[30rem] overflow-y-auto pl-1">
           <div className="text-xs font-extrabold text-slate-500 mb-2">
             قائمة وترتيب الخطوط الحالية ({orderedList.length}):
@@ -230,7 +232,9 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
           })}
         </div>
 
+        {/* Left Column: Detailed Bus Editor */}
         <div className="lg:col-span-8 space-y-4">
+          {/* Live Bus Number Preview Banner */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div
@@ -266,6 +270,7 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
             </button>
           </div>
 
+          {/* Form Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="block text-xs font-extrabold mb-1">

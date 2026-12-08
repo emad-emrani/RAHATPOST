@@ -10,6 +10,8 @@ import type { RavKavPoint } from "@/lib/site-settings/types";
 import { OSM_RAVKAV_POINTS } from "@/data/ravkav-points";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { tr, trv } from "@/lib/i18n/core";
+import * as __RpReact from 'react';
+import { RahatBusesPage as __RpTargetPage } from '../pages/RahatBusesPage';
 
 export const Route = createFileRoute("/buses_/ravkav")({
   head: () =>
@@ -19,7 +21,7 @@ export const Route = createFileRoute("/buses_/ravkav")({
       path: "/buses/ravkav",
       jsonLd: [breadcrumbLd([{ name: tr("باصات رهط"), path: "/buses" }, { name: tr("رب-كاف"), path: "/buses/ravkav" }])],
     }),
-  component: RavKavPage,
+  component: __RpWiredRouteComponent,
 });
 
 /** Official services only (MOT-authorised Rav-Kav Online, the National Public Transport Authority, «על הקו» centres). */
@@ -129,3 +131,6 @@ function PointsMap({ points }: { points: RavKavPoint[] }) {
   }, [points]);
   return <div ref={el} className="mt-3 h-64 w-full overflow-hidden rounded-2xl border border-line" />;
 }
+
+export const __rpPreservedLegacyRouteComp: (props: any) => any = RavKavPage;
+const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

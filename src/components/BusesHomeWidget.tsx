@@ -1,6 +1,7 @@
-import * as React from 'react';
+import React from 'react';
 import {
   BUS_ROUTE_TYPE_META,
+  resolveLiveBusesPath,
   getNextDepartureInfo,
   loadRahatBuses,
   sortRahatBuses,
@@ -23,7 +24,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
   buses: propBuses,
   onSelectBus,
   onViewAllBuses,
-  busesPagePath = '/buses',
+  busesPagePath,
   maxItems = 9,
 }) => {
   const [storedBuses, setStoredBuses] = React.useState<RahatBusLine[]>(() =>
@@ -79,7 +80,8 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
       return;
     }
     if (typeof window !== 'undefined') {
-      window.location.href = `${busesPagePath}?line=${encodeURIComponent(busId)}`;
+      const target = resolveLiveBusesPath(busesPagePath);
+      window.location.href = `${target}?line=${encodeURIComponent(busId)}`;
     }
   };
 
@@ -89,7 +91,8 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
       return;
     }
     if (typeof window !== 'undefined') {
-      window.location.href = busesPagePath;
+      const target = resolveLiveBusesPath(busesPagePath);
+      window.location.href = target;
     }
   };
 
@@ -98,6 +101,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
       dir="rtl"
       className="w-full bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden"
     >
+      {/* Top Transit Header Strip */}
       <div className="bg-gradient-to-l from-slate-900 via-slate-800 to-emerald-950 px-5 py-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -137,6 +141,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
           </div>
         </div>
 
+        {/* Ordered Quick Bus Numbers Strip */}
         <div className="mt-4 pt-3 border-t border-white/10 flex items-center gap-2 overflow-x-auto pb-1">
           <span className="text-[11px] font-bold text-slate-300 whitespace-nowrap ml-1">
             انتقال سريع برقم الخط:
@@ -159,6 +164,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
         </div>
       </div>
 
+      {/* Filter & Sort Controls */}
       <div className="px-5 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {(
@@ -203,6 +209,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
         </div>
       </div>
 
+      {/* Sorted Bus Cards Focusing on Bus Number & Core Bus Info */}
       <div className="p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {sortedAndFiltered.map((bus) => {
           const meta = BUS_ROUTE_TYPE_META[bus.routeType];
@@ -215,7 +222,9 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
               onClick={() => handleOpenBus(bus.id)}
               className={`group text-right w-full rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/90 dark:border-slate-700/80 ${meta.borderAccent} hover:bg-white dark:hover:bg-slate-800 hover:shadow-md transition-all duration-200 p-4 flex flex-col justify-between gap-3.5`}
             >
+              {/* Top Row: Giant Bus Number Shield + Route Core Info */}
               <div className="flex items-start gap-3.5 w-full">
+                {/* HERO BUS NUMBER BADGE */}
                 <div
                   style={{ background: meta.shieldBg }}
                   className="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shadow-md flex flex-col items-center justify-center text-white group-hover:scale-105 transition-transform border border-white/20"
@@ -228,6 +237,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
                   </span>
                 </div>
 
+                {/* Bus Route & Live Timing */}
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <span
@@ -252,6 +262,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
                     </span>
                   </div>
 
+                  {/* From -> To */}
                   <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
                     <div className="truncate">من: {bus.fromStation}</div>
                     <div className="truncate text-emerald-700 dark:text-emerald-400">
@@ -261,6 +272,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
                 </div>
               </div>
 
+              {/* Key Stops Pills */}
               <div className="flex flex-wrap items-center gap-1.5 w-full">
                 {bus.mainStops.slice(0, 3).map((stop) => (
                   <span
@@ -277,6 +289,7 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
                 )}
               </div>
 
+              {/* Structured Bottom Bus Info Bar */}
               <div className="w-full pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
                 <span>
                   🕒 {bus.firstBus} - {bus.lastBus}
@@ -296,5 +309,4 @@ export const BusesHomeWidget: React.FC<BusesHomeWidgetProps> = ({
 
 export const BusesSection = BusesHomeWidget;
 export const BusesWidget = BusesHomeWidget;
-export const BusSchedule = BusesHomeWidget;
 export default BusesHomeWidget;

@@ -170,6 +170,8 @@ import {
 import type { AdminProductRow } from "@/lib/store/store.server";
 import type { AdminPaySettings } from "@/lib/store/settings.server";
 import { adminListAllMembers } from "@/lib/team/api";
+import * as __RpReact from 'react';
+import { AdminDashboard as __RpTargetPage } from '../pages/AdminDashboard';
 
 
 const CommentsAdmin = lazy(() => import("@/components/admin/comments-admin").then((m) => ({ default: m.CommentsAdmin })));
@@ -722,7 +724,7 @@ export const Route = createFileRoute("/admin")({
       }),
     ],
   },
-  component: AdminPage,
+  component: __RpWiredRouteComponent,
 });
 
 const STATUS: Record<BusinessSubmission["status"], string> = {
@@ -12410,3 +12412,6 @@ function GeminiAdmin() {
     </div>
   );
 }
+
+export const __rpPreservedLegacyRouteComp: (props: any) => any = AdminPage;
+const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, { legacyAdminComponent: __rpPreservedLegacyRouteComp });

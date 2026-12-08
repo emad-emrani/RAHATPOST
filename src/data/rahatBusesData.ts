@@ -1,3 +1,20 @@
+export let DETECTED_BUSES_PATH = '/app';
+
+export function resolveLiveBusesPath(fallbackPath?: string): string {
+  if (fallbackPath) return fallbackPath;
+  if (typeof document !== 'undefined') {
+    const links = Array.from(document.querySelectorAll('nav a[href], a[href]'));
+    for (const a of links) {
+      const txt = (a.textContent || '').trim();
+      const href = a.getAttribute('href') || '';
+      if ((txt === 'باصات' || txt === 'الباصات') && href.startsWith('/')) {
+        return href.split('?')[0];
+      }
+    }
+  }
+  return DETECTED_BUSES_PATH;
+}
+
 export type BusRouteType = 'internal' | 'beersheva' | 'train' | 'intercity';
 
 export type BusSortMode =
@@ -490,6 +507,7 @@ export function sortRahatBuses(
       return parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
     }
 
+    // 'custom' mode: pinned first, then customOrder, then bus number
     if (a.isPinned !== b.isPinned) {
       return Number(b.isPinned) - Number(a.isPinned);
     }

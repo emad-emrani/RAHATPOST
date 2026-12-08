@@ -25,6 +25,8 @@ import {
 import { SectionsMenuBar } from '../components/SectionsMenuBar';
 import { DirectoryDashboardControl } from '../components/DirectoryDashboardControl';
 import { BusesDashboardControl } from '../components/BusesDashboardControl';
+import { MatchesDashboardControl } from '../components/MatchesDashboardControl';
+
 
 type DashboardTabId =
   | 'appearance'
@@ -33,7 +35,8 @@ type DashboardTabId =
   | 'news'
   | 'services'
   | 'ads'
-  | 'settings';
+  | 'settings'
+  | 'legacy';
 
 const SECTIONS_MENU_STYLE_OPTIONS: Array<{
   id: SectionsMenuStyle;
@@ -112,7 +115,14 @@ const NEWS_CARD_STYLE_OPTIONS: Array<{
   },
 ];
 
-export const AdminDashboard: React.FC<Record<string, unknown>> = () => {
+export interface AdminDashboardProps {
+  legacyAdminComponent?: React.ComponentType<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  legacyAdminComponent: LegacyAdminComp,
+}) => {
   const [state, setState] = useState<RahatFullDashboardState>(() =>
     loadRahatDashboardState()
   );
@@ -345,6 +355,9 @@ export const AdminDashboard: React.FC<Record<string, unknown>> = () => {
     { id: 'services', label: 'الدليل والباصات والمباريات', icon: '🏪' },
     { id: 'ads', label: 'الإعلانات و ads.txt', icon: '📢' },
     { id: 'settings', label: 'الربط والنسخ الاحتياطي', icon: '⚙️' },
+    ...(LegacyAdminComp
+      ? [{ id: 'legacy' as DashboardTabId, label: 'أدوات النظام الأصلية (Admin Pro)', icon: '🧩' }]
+      : []),
   ];
 
   const ap = state.appearance;
@@ -1571,9 +1584,9 @@ export const AdminDashboard: React.FC<Record<string, unknown>> = () => {
               </button>
             </div>
 
-            {serviceSubTab === 'directory' && (<DirectoryDashboardControl isAdmin={true} />)}
-            {serviceSubTab === 'buses' && (<BusesDashboardControl />)}
-            {serviceSubTab === 'matches' && (<div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 text-xs font-bold">وحدة إدارة المباريات جاهزة للربط.</div>)}
+            {serviceSubTab === 'directory' && <DirectoryDashboardControl isAdmin={true} />}
+            {serviceSubTab === 'buses' && <BusesDashboardControl />}
+            {serviceSubTab === 'matches' && <MatchesDashboardControl />}
           </div>
         )}
 
@@ -1755,6 +1768,12 @@ export const AdminDashboard: React.FC<Record<string, unknown>> = () => {
                 🛠️ فحص وإصلاح توافق المظهر والذاكرة المؤقتة
               </button>
             </div>
+          </section>
+        )}
+
+        {activeTab === 'legacy' && LegacyAdminComp && (
+          <section className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <LegacyAdminComp />
           </section>
         )}
       </main>
