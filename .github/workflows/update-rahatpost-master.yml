@@ -1572,11 +1572,15 @@ jobs:
           ACTOR_ID="${GITHUB_ACTOR_ID:-41898282}"
           git config user.name "${ACTOR_NAME}"
           git config user.email "${ACTOR_ID}+${ACTOR_NAME}@users.noreply.github.com"
-          git add src/ index.html
+          git add src/
+          if [ -f "index.html" ]; then
+            git add index.html
+          fi
           if git diff --staged --quiet; then
             echo "No changes to commit."
           else
             git commit -m "feat(ui): put Rahat buses first by dashboard order, add live bus tracking map, unify yellow-white theme & mobile safe-areas"
-            git pull --rebase origin HEAD || true
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || true
             git push origin HEAD
           fi
+
