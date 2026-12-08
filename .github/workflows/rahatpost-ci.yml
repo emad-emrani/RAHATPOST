@@ -1,0 +1,169 @@
+name: RAHATPOST CI & Build Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      sync_ad_files:
+        description: 'مزامنة وحفظ ملفات ads.txt و app-ads.txt داخل مجلد public تلقائياً'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: rahatpost-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    name: فحص وبناء مشروع رهط بوست (Web & Mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      CI: 'true'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+
+    steps:
+      - name: سحب كود المستودع (Checkout)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: إعداد بيئة Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: تخزين حزم npm مؤقتاً لتسريع البناء (Cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-node22-${{ hashFiles('**/package-lock.json', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node22-
+
+      - name: فحص ملفات الإعلانات وتوافق التطبيقات (AdMob & Mobile Checks)
+        run: |
+          echo "🔍 فحص هيكلية مشروع RAHATPOST..."
+          PUBLIC_DIR="public"
+          if [ -d "client/public" ] && [ ! -d "public" ]; then
+            PUBLIC_DIR="client/public"
+          fi
+          mkdir -p "$PUBLIC_DIR"
+
+          for AD_FILE in "app-ads.txt" "ads.txt"; do
+            if [ -f "$AD_FILE" ] && [ ! -f "$PUBLIC_DIR/$AD_FILE" ]; then
+              cp "$AD_FILE" "$PUBLIC_DIR/$AD_FILE"
+              echo "✅ تم نسخ $AD_FILE إلى $PUBLIC_DIR/$AD_FILE"
+            elif [ -f "$PUBLIC_DIR/$AD_FILE" ]; then
+              echo "✅ الملف $PUBLIC_DIR/$AD_FILE موجود وجاهز"
+            else
+              echo "ℹ️ ملاحظة: لم يتم العثور على $AD_FILE بعد"
+            fi
+          done
+
+          HTML_FILE=""
+          if [ -f "index.html" ]; then
+            HTML_FILE="index.html"
+          elif [ -f "client/index.html" ]; then
+            HTML_FILE="client/index.html"
+          fi
+
+          if [ -n "$HTML_FILE" ]; then
+            if grep -q "viewport-fit=cover" "$HTML_FILE"; then
+              echo "✅ إعداد viewport-fit=cover مفعل لتوافق شاشات iOS و Android"
+            else
+              echo "⚠️ تنبيه: يفضل إضافة viewport-fit=cover في وسم viewport داخل $HTML_FILE"
+            fi
+          fi
+
+          if [ -f "ios/App/App/Info.plist" ]; then
+            if grep -q "NSUserTrackingUsageDescription" "ios/App/App/Info.plist"; then
+              echo "✅ إذن Apple ATT (NSUserTrackingUsageDescription) موجود في Info.plist"
+            else
+              echo "⚠️ تنبيه: NSUserTrackingUsageDescription غير موجود في ios/App/App/Info.plist"
+            fi
+          fi
+
+      - name: تثبيت الحزم والمكتبات (Install Dependencies)
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+
+      - name: بناء الواجهة والمشروع (Vite & TypeScript Build)
+        run: |
+          npm run build
+          echo "✅ اكتمل بناء المشروع بنجاح!"
+
+      - name: التحقق من مخرجات البناء (Verify Build Output)
+        run: |
+          BUILD_DIR=""
+          for DIR in "dist" "client/dist" "build" "dist/public"; do
+            if [ -d "$DIR" ]; then
+              BUILD_DIR="$DIR"
+              break
+            fi
+          done
+
+          if [ -z "$BUILD_DIR" ]; then
+            echo "❌ خطأ: لم يتم العثور على مجلد مخرجات البناء (dist أو build)"
+            exit 1
+          fi
+
+          echo "✅ تم العثور على مخرجات البناء في: $BUILD_DIR"
+          ls -lh "$BUILD_DIR"
+
+      - name: مزامنة ملفات الويب مع تطبيقات الهاتف (Capacitor Copy)
+        run: |
+          if [ -f "capacitor.config.ts" ] || [ -f "capacitor.config.json" ] || [ -f "capacitor.config.js" ]; then
+            echo "📱 تم اكتشاف إعدادات Capacitor — جاري نسخ ملفات البناء للتطبيقات..."
+            npx cap copy || echo "⚠️ ملاحظة: تعذر نسخ إحدى المنصات (تحقق من وجود مجلدي android و ios)"
+          else
+            echo "ℹ️ لا يوجد ملف capacitor.config في الجذر، تم تخطي خطوة Capacitor"
+          fi
+
+      - name: حفظ مزامنة ملفات الإعلانات تلقائياً (عند التشغيل اليدوي)
+        if: github.event_name == 'workflow_dispatch' && (inputs.sync_ad_files == true || github.event.inputs.sync_ad_files == 'true')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for TARGET in "public/ads.txt" "public/app-ads.txt" "client/public/ads.txt" "client/public/app-ads.txt"; do
+            if [ -f "$TARGET" ]; then
+              git add "$TARGET"
+            fi
+          done
+
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: sync ads.txt and app-ads.txt to public [skip ci]"
+            git push
+            echo "✅ تم حفظ ورفع ملفات الإعلانات المحدثة إلى المستودع"
+          else
+            echo "ℹ️ لا توجد تغييرات جديدة في ملفات الإعلانات تحتاج للحفظ"
+          fi
+
+      - name: رفع نسخة البناء الجاهزة (Upload Build Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahatpost-production-build
+          path: |
+            dist
+            client/dist
+            !**/node_modules/**
+          if-no-files-found: warn
+          retention-days: 7
