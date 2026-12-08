@@ -1,27 +1,17 @@
-export let DETECTED_BUSES_PATH = '/app';
-
-export function resolveLiveBusesPath(fallbackPath?: string): string {
-  if (fallbackPath) return fallbackPath;
-  if (typeof document !== 'undefined') {
-    const links = Array.from(document.querySelectorAll('nav a[href], a[href]'));
-    for (const a of links) {
-      const txt = (a.textContent || '').trim();
-      const href = a.getAttribute('href') || '';
-      if ((txt === 'باصات' || txt === 'الباصات') && href.startsWith('/')) {
-        return href.split('?')[0];
-      }
-    }
-  }
-  return DETECTED_BUSES_PATH;
-}
-
 export type BusRouteType = 'internal' | 'beersheva' | 'train' | 'intercity';
 
 export type BusSortMode =
+  | 'custom'
   | 'number-asc'
   | 'next-departure'
-  | 'type-then-number'
-  | 'custom';
+  | 'type-then-number';
+
+export interface BusStopPoint {
+  name: string;
+  lat: number;
+  lng: number;
+  offsetMinutes: number;
+}
 
 export interface RahatBusLine {
   id: string;
@@ -31,6 +21,7 @@ export interface RahatBusLine {
   fromStation: string;
   toStation: string;
   mainStops: string[];
+  stopCoordinates?: BusStopPoint[];
   firstBus: string;
   lastBus: string;
   frequencyMinutes: number;
@@ -51,50 +42,68 @@ export interface BusRouteTypeStyle {
   label: string;
   shortLabel: string;
   shieldBg: string;
+  shieldText: string;
   badgeBg: string;
-  badgeText: string;
   borderAccent: string;
   orderWeight: number;
 }
 
+// Unified Rahat Post Yellow (#ECC94B / #FACC15) & White (#FFFFFF) + Dark Slate (#1E293B) Theme
 export const BUS_ROUTE_TYPE_META: Record<BusRouteType, BusRouteTypeStyle> = {
   internal: {
     label: 'خطوط رهط الداخلية',
     shortLabel: 'داخلي رهط',
-    shieldBg: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-    badgeBg: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
-    badgeText: 'text-emerald-700 dark:text-emerald-400',
-    borderAccent: 'hover:border-emerald-500',
+    shieldBg: 'linear-gradient(135deg, #ECC94B 0%, #F59E0B 100%)',
+    shieldText: '#0F172A',
+    badgeBg: 'bg-[#FEF3C7] text-slate-900 border-[#FDE68A] dark:bg-amber-950/60 dark:text-[#ECC94B] dark:border-amber-800',
+    borderAccent: 'hover:border-[#ECC94B]',
     orderWeight: 1,
   },
   train: {
     label: 'محطة قطار لهفيم - رهط',
     shortLabel: 'محطة القطار',
-    shieldBg: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
-    badgeBg: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
-    badgeText: 'text-amber-700 dark:text-amber-400',
-    borderAccent: 'hover:border-amber-500',
+    shieldBg: 'linear-gradient(135deg, #FACC15 0%, #D97706 100%)',
+    shieldText: '#0F172A',
+    badgeBg: 'bg-amber-50 text-amber-950 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+    borderAccent: 'hover:border-[#ECC94B]',
     orderWeight: 2,
   },
   beersheva: {
     label: 'بئر السبع ومستشفى سوروكا',
     shortLabel: 'بئر السبع / سوروكا',
-    shieldBg: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-    badgeBg: 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
-    badgeText: 'text-blue-700 dark:text-blue-400',
-    borderAccent: 'hover:border-blue-500',
+    shieldBg: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)',
+    shieldText: '#ECC94B',
+    badgeBg: 'bg-slate-100 text-slate-900 border-slate-300 dark:bg-slate-800 dark:text-[#ECC94B] dark:border-slate-700',
+    borderAccent: 'hover:border-[#ECC94B]',
     orderWeight: 3,
   },
   intercity: {
     label: 'بين المدن والبلدات',
     shortLabel: 'بين المدن',
-    shieldBg: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
-    badgeBg: 'bg-purple-50 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
-    badgeText: 'text-purple-700 dark:text-purple-400',
-    borderAccent: 'hover:border-purple-500',
+    shieldBg: 'linear-gradient(135deg, #ECC94B 0%, #CA8A04 100%)',
+    shieldText: '#0F172A',
+    badgeBg: 'bg-[#FEF9C3] text-slate-900 border-[#FDE047] dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800',
+    borderAccent: 'hover:border-[#ECC94B]',
     orderWeight: 4,
   },
 };
+
+export let DETECTED_BUSES_PATH = '/buses_/stop/$stop';
+
+export function resolveLiveBusesPath(fallbackPath?: string): string {
+  if (fallbackPath) return fallbackPath;
+  if (typeof document !== 'undefined') {
+    const links = Array.from(document.querySelectorAll('nav a[href], a[href]'));
+    for (const a of links) {
+      const txt = (a.textContent || '').trim();
+      const href = a.getAttribute('href') || '';
+      if ((txt === 'باصات' || txt === 'الباصات') && href.startsWith('/')) {
+        return href.split('?')[0];
+      }
+    }
+  }
+  return DETECTED_BUSES_PATH;
+}
 
 export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
   {
@@ -110,6 +119,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'حي 1 - المدرسة الثانوية',
       'حي 3 - المركز الجماهيري',
       'حي 7 - الشارع الرئيسي',
+    ],
+    stopCoordinates: [
+      { name: 'المركز التجاري - السوق البلدي', lat: 31.3925, lng: 34.7544, offsetMinutes: 0 },
+      { name: 'بلدية رهط وصندوق المرضى', lat: 31.3948, lng: 34.7568, offsetMinutes: 5 },
+      { name: 'حي 1 - المدرسة الثانوية', lat: 31.3976, lng: 34.7592, offsetMinutes: 10 },
+      { name: 'حي 3 - المركز الجماهيري', lat: 31.4004, lng: 34.7615, offsetMinutes: 16 },
+      { name: 'حي 7 - الشارع الرئيسي', lat: 31.4032, lng: 34.7642, offsetMinutes: 22 },
     ],
     firstBus: '06:00',
     lastBus: '22:00',
@@ -140,6 +156,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'مدخل ضاحية 1',
       'المنطقة الصناعية رهط',
     ],
+    stopCoordinates: [
+      { name: 'المركز التجاري رهط', lat: 31.3925, lng: 34.7544, offsetMinutes: 0 },
+      { name: 'حي 4 - قرب المسجد', lat: 31.3895, lng: 34.7521, offsetMinutes: 6 },
+      { name: 'حي النهضة والمدارس', lat: 31.3864, lng: 34.7498, offsetMinutes: 12 },
+      { name: 'مدخل ضاحية 1', lat: 31.3832, lng: 34.7535, offsetMinutes: 18 },
+      { name: 'المنطقة الصناعية رهط', lat: 31.3798, lng: 34.7582, offsetMinutes: 25 },
+    ],
     firstBus: '06:00',
     lastBus: '21:40',
     frequencyMinutes: 20,
@@ -168,6 +191,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'حي الزهراء',
       'حي الباطن',
       'حي السلام - المحطة الشمالية',
+    ],
+    stopCoordinates: [
+      { name: 'المركز التجاري رهط', lat: 31.3925, lng: 34.7544, offsetMinutes: 0 },
+      { name: 'قصر الثقافة رهط', lat: 31.3956, lng: 34.7528, offsetMinutes: 5 },
+      { name: 'حي الزهراء', lat: 31.3991, lng: 34.7512, offsetMinutes: 10 },
+      { name: 'حي الباطن', lat: 31.4028, lng: 34.7495, offsetMinutes: 15 },
+      { name: 'حي السلام - المحطة الشمالية', lat: 31.4065, lng: 34.7481, offsetMinutes: 20 },
     ],
     firstBus: '06:15',
     lastBus: '21:45',
@@ -198,6 +228,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'مفرق لهفيم',
       'محطة قطار لهفيم - رهط (مدخل الأرصفة)',
     ],
+    stopCoordinates: [
+      { name: 'المركز التجاري رهط', lat: 31.3925, lng: 34.7544, offsetMinutes: 0 },
+      { name: 'الشارع الرئيسي - دوار البلدية', lat: 31.3902, lng: 34.7605, offsetMinutes: 4 },
+      { name: 'ضاحية 1 - المدخل الشرقي', lat: 31.3855, lng: 34.7712, offsetMinutes: 8 },
+      { name: 'مفرق لهفيم', lat: 31.3752, lng: 34.7885, offsetMinutes: 12 },
+      { name: 'محطة قطار لهفيم - رهط', lat: 31.3698, lng: 34.7978, offsetMinutes: 15 },
+    ],
     firstBus: '05:40',
     lastBus: '22:30',
     frequencyMinutes: 30,
@@ -214,35 +251,6 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
     alertNote: 'مواعيد الحافلة منسقة مع أوقات انطلاق القطار نحو المركز والشمال',
   },
   {
-    id: 'bus-5',
-    lineNumber: '5',
-    routeType: 'internal',
-    title: 'خط داخلي - التوسعة الجنوبية وحي التقوى',
-    fromStation: 'التوسعة الجنوبية رهط',
-    toStation: 'المركز التجاري والعيادات',
-    mainStops: [
-      'التوسعة الجنوبية - الضواحي الجديدة',
-      'حي التقوى',
-      'كلية القاسمي / المجمع التعليمي',
-      'صندوق المرضى المركزي',
-      'المركز التجاري رهط',
-    ],
-    firstBus: '06:10',
-    lastBus: '21:30',
-    frequencyMinutes: 25,
-    scheduleTimes: [],
-    weekendNote: 'الجمعة حتى 14:30 • السبت مساءً',
-    operator: 'جاليم (Galim)',
-    platformOrStop: 'دوار التوسعة الجنوبية',
-    priceILS: '5.5 ₪',
-    durationMinutes: 24,
-    isActive: true,
-    isPinned: false,
-    showOnHome: true,
-    customOrder: 5,
-    alertNote: 'خط مباشر من أحياء التوسعة الجنوبية إلى مركز المدينة',
-  },
-  {
     id: 'bus-42',
     lineNumber: '42',
     routeType: 'beersheva',
@@ -257,6 +265,14 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'جامعة بن غوريون',
       'المحطة المركزية بئر السبع',
     ],
+    stopCoordinates: [
+      { name: 'رهط - المركز التجاري', lat: 31.3925, lng: 34.7544, offsetMinutes: 0 },
+      { name: 'مخرج رهط الجنوبي', lat: 31.3812, lng: 34.7654, offsetMinutes: 6 },
+      { name: 'مفرق لهفيم / غورال', lat: 31.3320, lng: 34.7890, offsetMinutes: 14 },
+      { name: 'مستشفى سوروكا - البوابة الرئيسية', lat: 31.2589, lng: 34.8012, offsetMinutes: 23 },
+      { name: 'جامعة بن غوريون', lat: 31.2622, lng: 34.7985, offsetMinutes: 26 },
+      { name: 'المحطة المركزية بئر السبع', lat: 31.2435, lng: 34.7962, offsetMinutes: 30 },
+    ],
     firstBus: '05:30',
     lastBus: '23:15',
     frequencyMinutes: 15,
@@ -269,7 +285,7 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
     isActive: true,
     isPinned: true,
     showOnHome: true,
-    customOrder: 6,
+    customOrder: 5,
     alertNote: 'الخط الأكثر استخداماً؛ يتوقف مباشرة أمام مستشفى سوروكا والجامعة',
   },
   {
@@ -286,6 +302,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'مستشفى سوروكا',
       'المحطة المركزية بئر السبع',
     ],
+    stopCoordinates: [
+      { name: 'رهط - التوسعة الجنوبية', lat: 31.3820, lng: 34.7485, offsetMinutes: 0 },
+      { name: 'ضاحية 1 - المدخل الجنوبي', lat: 31.3775, lng: 34.7560, offsetMinutes: 5 },
+      { name: 'عيدان هنيغف', lat: 31.3680, lng: 34.7785, offsetMinutes: 10 },
+      { name: 'مستشفى سوروكا', lat: 31.2589, lng: 34.8012, offsetMinutes: 22 },
+      { name: 'المحطة المركزية بئر السبع', lat: 31.2435, lng: 34.7962, offsetMinutes: 28 },
+    ],
     firstBus: '05:45',
     lastBus: '22:45',
     frequencyMinutes: 20,
@@ -298,7 +321,7 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
     isActive: true,
     isPinned: true,
     showOnHome: true,
-    customOrder: 7,
+    customOrder: 6,
     alertNote: 'مخرج سريع عبر المحور الجنوبي مباشرة إلى سوروكا وبئر السبع',
   },
   {
@@ -315,6 +338,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'مستشفى سوروكا',
       'بئر السبع المركزية',
     ],
+    stopCoordinates: [
+      { name: 'رهط - الأحياء الشرقية', lat: 31.3910, lng: 34.7630, offsetMinutes: 0 },
+      { name: 'منطقة التشغيل عيدان هنيغف', lat: 31.3720, lng: 34.7820, offsetMinutes: 8 },
+      { name: 'محطة قطار لهفيم - رهط', lat: 31.3698, lng: 34.7978, offsetMinutes: 14 },
+      { name: 'مستشفى سوروكا', lat: 31.2589, lng: 34.8012, offsetMinutes: 26 },
+      { name: 'بئر السبع المركزية', lat: 31.2435, lng: 34.7962, offsetMinutes: 32 },
+    ],
     firstBus: '06:00',
     lastBus: '22:00',
     frequencyMinutes: 30,
@@ -327,38 +357,8 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
     isActive: true,
     isPinned: false,
     showOnHome: true,
-    customOrder: 8,
+    customOrder: 7,
     alertNote: 'يخدم طلاب وعاملي عيدان هنيغف والمسافرين عبر القطار',
-  },
-  {
-    id: 'bus-63',
-    lineNumber: '63',
-    routeType: 'intercity',
-    title: 'خط البلدات - رهط ↔ اللقية ↔ حورة ↔ كسيفة',
-    fromStation: 'رهط - المركز التجاري',
-    toStation: 'حورة / كسيفة',
-    mainStops: [
-      'رهط - المركز التجاري',
-      'مفرق لهفيم',
-      'مدخل اللقية الرئيسي',
-      'مفرق شوكت',
-      'حورة - المركز',
-      'كسيفة',
-    ],
-    firstBus: '06:30',
-    lastBus: '20:30',
-    frequencyMinutes: 45,
-    scheduleTimes: [],
-    weekendNote: 'الجمعة حتى 14:30',
-    operator: 'جاليم (Galim)',
-    platformOrStop: 'محطة المركز التجاري رهط',
-    priceILS: '12.5 ₪',
-    durationMinutes: 40,
-    isActive: true,
-    isPinned: false,
-    showOnHome: false,
-    customOrder: 9,
-    alertNote: 'يربط مدينة رهط ببلدات النقب المجاورة بدون الحاجة لدخول بئر السبع',
   },
   {
     id: 'bus-469',
@@ -374,6 +374,13 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
       'تل أبيب - ههاغانا',
       'المحطة المركزية تل أبيب',
     ],
+    stopCoordinates: [
+      { name: 'مدخل رهط - مفرق لهفيم', lat: 31.3752, lng: 34.7885, offsetMinutes: 0 },
+      { name: 'شارع 6 - كريات غات', lat: 31.6080, lng: 34.7710, offsetMinutes: 22 },
+      { name: 'مفرق الرملة / اللد', lat: 31.9310, lng: 34.8720, offsetMinutes: 48 },
+      { name: 'تل أبيب - ههاغانا', lat: 32.0540, lng: 34.7845, offsetMinutes: 68 },
+      { name: 'المحطة المركزية تل أبيب', lat: 32.0562, lng: 34.7795, offsetMinutes: 75 },
+    ],
     firstBus: '06:00',
     lastBus: '21:30',
     frequencyMinutes: 40,
@@ -386,7 +393,7 @@ export const INITIAL_RAHAT_BUSES: RahatBusLine[] = [
     isActive: true,
     isPinned: false,
     showOnHome: true,
-    customOrder: 10,
+    customOrder: 8,
     alertNote: 'سفر سريع عبر شارع 6 مباشرة نحو منطقة المركز وتل أبيب',
   },
 ];
@@ -478,13 +485,142 @@ export function getNextDepartureInfo(
   };
 }
 
+export interface LiveBusPositionSnapshot {
+  stops: BusStopPoint[];
+  progressRatio: number; // 0.0 to 1.0 along the route
+  currentLat: number;
+  currentLng: number;
+  currentSegmentIndex: number;
+  nextStopName: string;
+  etaMinutesToNextStop: number;
+  stationArrivalTimes: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    arrivalTime: string;
+    minutesFromNow: number;
+    passed: boolean;
+    isNext: boolean;
+  }>;
+  vehicleCode: string;
+  speedKmh: number;
+}
+
+export function buildBusStopPoints(bus: RahatBusLine): BusStopPoint[] {
+  if (Array.isArray(bus.stopCoordinates) && bus.stopCoordinates.length >= 2) {
+    return bus.stopCoordinates;
+  }
+  const names =
+    Array.isArray(bus.mainStops) && bus.mainStops.length >= 2
+      ? bus.mainStops
+      : [bus.fromStation || 'نقطة الانطلاق', bus.toStation || 'الوجهة النهائية'];
+
+  const totalDur = Math.max(10, Number(bus.durationMinutes) || 20);
+  // Generate realistic Rahat GPS path if custom coordinates were not entered
+  return names.map((name, idx) => {
+    const ratio = names.length > 1 ? idx / (names.length - 1) : 0;
+    return {
+      name,
+      lat: Number((31.3925 + (ratio - 0.5) * 0.022).toFixed(5)),
+      lng: Number((34.7544 + (ratio - 0.5) * 0.028).toFixed(5)),
+      offsetMinutes: Math.round(ratio * totalDur),
+    };
+  });
+}
+
+export function computeLiveBusTelemetry(
+  bus: RahatBusLine,
+  nowDate: Date = new Date(),
+  animationPhaseOffset = 0
+): LiveBusPositionSnapshot {
+  const stops = buildBusStopPoints(bus);
+  const totalDur = Math.max(10, Number(bus.durationMinutes) || 20);
+  const dep = getNextDepartureInfo(bus, nowDate);
+  const currentMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+
+  // Compute smooth progress along route based on real schedule + live second ticks
+  const secProgress = (nowDate.getSeconds() + animationPhaseOffset) / 60;
+  const freq = Math.max(10, Number(bus.frequencyMinutes) || 20);
+  const cyclePos = ((currentMins % freq) + secProgress) / freq;
+  const progressRatio = Math.min(0.96, Math.max(0.06, cyclePos));
+
+  const elapsedAlongRoute = progressRatio * totalDur;
+  let segIdx = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (elapsedAlongRoute >= stops[i].offsetMinutes) {
+      segIdx = i;
+    }
+  }
+
+  const sStart = stops[segIdx];
+  const sEnd = stops[Math.min(stops.length - 1, segIdx + 1)];
+  const segSpan = Math.max(1, sEnd.offsetMinutes - sStart.offsetMinutes);
+  const segLocal = Math.min(
+    1,
+    Math.max(0, (elapsedAlongRoute - sStart.offsetMinutes) / segSpan)
+  );
+
+  const currentLat = sStart.lat + (sEnd.lat - sStart.lat) * segLocal;
+  const currentLng = sStart.lng + (sEnd.lng - sStart.lng) * segLocal;
+
+  const baseDepartureMins =
+    dep.minutesLeft !== null && dep.minutesLeft <= 15
+      ? currentMins
+      : Math.max(timeToMinutes(bus.firstBus), currentMins - Math.round(elapsedAlongRoute));
+
+  let foundNext = false;
+  const stationArrivalTimes = stops.map((st, idx) => {
+    const arrMins = baseDepartureMins + st.offsetMinutes;
+    const diff = arrMins - currentMins;
+    const passed = idx <= segIdx && diff < 0;
+    const isNext = !passed && !foundNext;
+    if (isNext) foundNext = true;
+    return {
+      name: st.name,
+      lat: st.lat,
+      lng: st.lng,
+      arrivalTime: minutesToTime(arrMins),
+      minutesFromNow: Math.max(0, diff),
+      passed,
+      isNext,
+    };
+  });
+
+  const nextStopObj =
+    stationArrivalTimes.find((s) => s.isNext) ||
+    stationArrivalTimes[stationArrivalTimes.length - 1];
+
+  const numericCode = parseBusNumber(bus.lineNumber);
+  const vehicleCode = `IL-${700 + (numericCode % 290)}-${10 + (numericCode % 89)}`;
+
+  return {
+    stops,
+    progressRatio,
+    currentLat,
+    currentLng,
+    currentSegmentIndex: segIdx,
+    nextStopName: nextStopObj.name,
+    etaMinutesToNextStop: Math.max(1, nextStopObj.minutesFromNow),
+    stationArrivalTimes,
+    vehicleCode,
+    speedKmh: bus.routeType === 'intercity' ? 78 : bus.routeType === 'beersheva' ? 62 : 38,
+  };
+}
+
 export function sortRahatBuses(
   list: RahatBusLine[],
-  mode: BusSortMode = 'number-asc',
+  mode: BusSortMode = 'custom',
   nowDate: Date = new Date()
 ): RahatBusLine[] {
   const copy = [...list];
   copy.sort((a, b) => {
+    if (mode === 'custom') {
+      const orderA = Number.isFinite(a.customOrder) ? a.customOrder : 999;
+      const orderB = Number.isFinite(b.customOrder) ? b.customOrder : 999;
+      if (orderA !== orderB) return orderA - orderB;
+      return parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
+    }
+
     if (mode === 'number-asc') {
       const diff = parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
       if (diff !== 0) return diff;
@@ -498,22 +634,11 @@ export function sortRahatBuses(
       return parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
     }
 
-    if (mode === 'next-departure') {
-      const infoA = getNextDepartureInfo(a, nowDate);
-      const infoB = getNextDepartureInfo(b, nowDate);
-      const minA = infoA.minutesLeft ?? 99999;
-      const minB = infoB.minutesLeft ?? 99999;
-      if (minA !== minB) return minA - minB;
-      return parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
-    }
-
-    // 'custom' mode: pinned first, then customOrder, then bus number
-    if (a.isPinned !== b.isPinned) {
-      return Number(b.isPinned) - Number(a.isPinned);
-    }
-    const orderA = Number.isFinite(a.customOrder) ? a.customOrder : 999;
-    const orderB = Number.isFinite(b.customOrder) ? b.customOrder : 999;
-    if (orderA !== orderB) return orderA - orderB;
+    const infoA = getNextDepartureInfo(a, nowDate);
+    const infoB = getNextDepartureInfo(b, nowDate);
+    const minA = infoA.minutesLeft ?? 99999;
+    const minB = infoB.minutesLeft ?? 99999;
+    if (minA !== minB) return minA - minB;
     return parseBusNumber(a.lineNumber) - parseBusNumber(b.lineNumber);
   });
   return copy;

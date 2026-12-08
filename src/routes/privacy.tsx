@@ -20,7 +20,7 @@ export const Route = createFileRoute("/privacy")({
         breadcrumbLd([{ name: tr("سياسة الخصوصية ومن نحن"), path: "/privacy" }]),
       ],
     }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function PrivacyPage() {
@@ -190,4 +190,3 @@ function PrivacyPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = PrivacyPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

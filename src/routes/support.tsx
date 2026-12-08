@@ -32,7 +32,7 @@ export const Route = createFileRoute("/support")({
       path: "/support",
       jsonLd: [breadcrumbLd([{ name: tr("الدعم والمساعدة"), path: "/support" }])],
     }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function SupportPage() {
@@ -111,4 +111,3 @@ function SupportPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = SupportPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

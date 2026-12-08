@@ -6,12 +6,12 @@ export const LiveMatchKeyframes: React.FC = () => (
     <style>{`
       @keyframes rpLiveBorderGlow {
         0%, 100% {
-          box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 8px 22px -6px rgba(234, 179, 8, 0.30);
-          border-color: rgba(239, 68, 68, 0.55);
+          box-shadow: 0 0 0 1.5px rgba(236, 201, 75, 0.65), 0 8px 20px -6px rgba(236, 201, 75, 0.35);
+          border-color: #ECC94B;
         }
         50% {
-          box-shadow: 0 0 0 2.5px rgba(234, 179, 8, 0.70), 0 10px 26px -4px rgba(239, 68, 68, 0.32);
-          border-color: rgba(234, 179, 8, 0.90);
+          box-shadow: 0 0 0 2.5px rgba(30, 41, 59, 0.55), 0 10px 24px -4px rgba(236, 201, 75, 0.55);
+          border-color: #F59E0B;
         }
       }
       @keyframes rpLiveRibbonSlide {
@@ -47,7 +47,7 @@ export const LiveMatchKeyframes: React.FC = () => (
         animation: rpLiveBorderGlow 2.4s ease-in-out infinite;
       }
       .rp-live-ribbon {
-        background: linear-gradient(90deg, #ef4444, #ecc94b, #10b981, #ecc94b, #ef4444);
+        background: linear-gradient(90deg, #1E293B, #ECC94B, #FACC15, #ECC94B, #1E293B);
         background-size: 200% 100%;
         animation: rpLiveRibbonSlide 3.2s linear infinite;
       }
@@ -92,9 +92,9 @@ export const TeamCrestSquare: React.FC<TeamCrestSquareProps> = ({
       <div
         className={`relative ${dims} flex items-center justify-center overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-105 ${
           showImg
-            ? 'bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 p-1.5 shadow-xs'
-            : 'bg-[#FEF3C7] dark:bg-amber-950/70 border border-[#FDE68A] dark:border-amber-700/70 text-[#92400E] dark:text-amber-300 shadow-xs'
-        } ${isLive ? 'ring-2 ring-[#ECC94B]/55' : ''}`}
+            ? 'bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 p-1.5 shadow-2xs'
+            : 'bg-[#FEF3C7] dark:bg-amber-950/70 border border-[#ECC94B] text-slate-900 dark:text-[#ECC94B] shadow-2xs'
+        } ${isLive ? 'ring-2 ring-[#ECC94B]' : ''}`}
       >
         {showImg ? (
           <img
@@ -152,43 +152,45 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
           compact ? 'p-3 min-h-[168px]' : 'p-3.5 sm:p-4 min-h-[188px]'
         } ${
           isActiveLive
-            ? 'rp-live-card bg-gradient-to-b from-amber-50/60 via-white to-rose-50/35 dark:from-slate-900 dark:via-slate-900 dark:to-rose-950/25 border-2'
+            ? 'rp-live-card bg-gradient-to-b from-[#FEFCE8] via-white to-[#FEF9C3]/60 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/25 border-2'
             : isSelected
             ? 'bg-white dark:bg-slate-900 border-2 border-[#ECC94B] ring-2 ring-[#ECC94B]/30 shadow-md'
-            : 'bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-[#ECC94B] hover:shadow-md shadow-xs'
+            : 'bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-[#ECC94B] hover:shadow-md shadow-2xs'
         }`}
       >
+        {/* Top Animated Yellow & Dark Live Ribbon */}
         {isActiveLive && (
-          <span className="rp-live-ribbon absolute top-0 inset-x-0 h-1" />
+          <span className="rp-live-ribbon absolute top-0 inset-x-0 h-1.5" />
         )}
 
+        {/* 1. Top Header: League Pill & Live/Status Badge */}
         <div className="w-full flex items-center justify-between gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg truncate max-w-[58%]">
+          <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg truncate max-w-[56%]">
             <span>{match.leagueIcon}</span>
             <span className="truncate">{match.leagueShort}</span>
           </span>
 
           {isLive ? (
-            <span className="inline-flex items-center gap-1.5 bg-rose-600 text-white text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full shadow-xs shrink-0">
+            <span className="inline-flex items-center gap-1.5 bg-[#ECC94B] text-slate-950 border border-amber-500/40 text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full shadow-2xs shrink-0">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-950" />
               </span>
               <span>مباشر</span>
               {match.liveMinute && match.liveMinute !== 'مباشر' && (
-                <span className="tabular-nums text-[#FDE047]">
+                <span className="tabular-nums font-black">
                   {match.liveMinute}
                   <span className="rp-blink-tick">&apos;</span>
                 </span>
               )}
               <span className="inline-flex items-end gap-[1.5px] h-2.5 ml-0.5">
-                <span className="w-[2px] h-full bg-[#FDE047] rounded-full rp-eq-bar-1" />
-                <span className="w-[2px] h-full bg-white rounded-full rp-eq-bar-2" />
-                <span className="w-[2px] h-full bg-[#FDE047] rounded-full rp-eq-bar-3" />
+                <span className="w-[2px] h-full bg-slate-950 rounded-full rp-eq-bar-1" />
+                <span className="w-[2px] h-full bg-slate-950 rounded-full rp-eq-bar-2" />
+                <span className="w-[2px] h-full bg-slate-950 rounded-full rp-eq-bar-3" />
               </span>
             </span>
           ) : isHT ? (
-            <span className="inline-flex items-center gap-1 bg-amber-500 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse shrink-0">
+            <span className="inline-flex items-center gap-1 bg-[#ECC94B] text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse shrink-0">
               استراحة • HT
             </span>
           ) : isFT ? (
@@ -196,12 +198,13 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
               انتهت
             </span>
           ) : (
-            <span className="inline-flex items-center bg-[#FEF3C7] dark:bg-amber-950/60 text-[#92400E] dark:text-amber-300 border border-[#FDE68A] dark:border-amber-800/60 text-[10px] sm:text-[11px] font-black tabular-nums px-2 py-0.5 rounded-lg shrink-0">
+            <span className="inline-flex items-center bg-[#FEF3C7] dark:bg-amber-950/60 text-slate-900 dark:text-[#ECC94B] border border-[#ECC94B]/60 text-[10px] sm:text-[11px] font-black tabular-nums px-2 py-0.5 rounded-lg shrink-0">
               {match.kickoffTime}
             </span>
           )}
         </div>
 
+        {/* 2. Center Square Focus: Dual Team Logos + Score/Time */}
         <div className="w-full grid grid-cols-3 items-center gap-1.5 my-2.5">
           <div className="flex flex-col items-center text-center min-w-0">
             <TeamCrestSquare
@@ -218,9 +221,9 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
 
           <div className="flex flex-col items-center justify-center text-center">
             {isActiveLive ? (
-              <div className="rp-score-breath px-2.5 py-1.5 rounded-xl bg-[#1E293B] text-[#FACC15] shadow-sm border border-[#ECC94B]/40 flex items-center gap-1.5 font-black text-base sm:text-lg tabular-nums leading-none">
+              <div className="rp-score-breath px-2.5 py-1.5 rounded-xl bg-[#1E293B] text-[#ECC94B] shadow-sm border border-[#ECC94B] flex items-center gap-1.5 font-black text-base sm:text-lg tabular-nums leading-none">
                 <span>{match.homeScore}</span>
-                <span className="text-rose-400 animate-pulse">:</span>
+                <span className="text-white animate-pulse">:</span>
                 <span>{match.awayScore}</span>
               </div>
             ) : isFT ? (
@@ -231,7 +234,7 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
               </div>
             ) : (
               <div className="flex flex-col items-center">
-                <span className="w-8 h-8 rounded-xl bg-[#ECC94B]/20 border border-[#ECC94B]/50 text-slate-900 dark:text-[#ECC94B] text-[10px] font-black flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-[#ECC94B] text-slate-950 text-[10px] font-black flex items-center justify-center shadow-2xs">
                   VS
                 </span>
                 <span className="mt-1 text-[11px] font-black tabular-nums text-slate-600 dark:text-slate-300">
@@ -255,23 +258,24 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
           </div>
         </div>
 
+        {/* 3. Bottom Strip: Animated Yellow/Dark Pitch Progress Bar OR Channel & Cards */}
         {isActiveLive ? (
-          <div className="w-full space-y-1.5 pt-1.5 border-t border-amber-200/60 dark:border-slate-800">
+          <div className="w-full space-y-1.5 pt-1.5 border-t border-[#FDE68A] dark:border-slate-800">
             <div className="relative w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
               <div
-                className="relative h-full rounded-full bg-gradient-to-l from-rose-500 via-[#ECC94B] to-emerald-500 transition-all duration-500 overflow-hidden"
+                className="relative h-full rounded-full bg-gradient-to-l from-[#1E293B] via-[#ECC94B] to-[#F59E0B] transition-all duration-500 overflow-hidden"
                 style={{ width: `${match.progressPercent}%` }}
               >
-                <span className="rp-pitch-shimmer absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-white/80 to-transparent" />
+                <span className="rp-pitch-shimmer absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-white/90 to-transparent" />
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300">
-              <span className="text-rose-600 dark:text-rose-400 font-extrabold flex items-center gap-1">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-700 dark:text-slate-300">
+              <span className="text-slate-950 dark:text-[#ECC94B] font-black flex items-center gap-1">
                 <span>⚽ جارية الآن</span>
               </span>
               {match.channel && (
-                <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px] font-extrabold text-slate-700 dark:text-slate-300 truncate max-w-[7rem]">
+                <span className="bg-[#FEF3C7] dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px] font-extrabold text-slate-900 dark:text-[#ECC94B] truncate max-w-[7rem]">
                   {match.channel} 📡
                 </span>
               )}
@@ -283,7 +287,7 @@ export const MatchSquareCard: React.FC<MatchSquareCardProps> = ({
 
             <div className="flex items-center gap-1.5 shrink-0">
               {totalCards > 0 && (
-                <span className="inline-flex items-center gap-0.5 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded font-extrabold">
+                <span className="inline-flex items-center gap-0.5 bg-[#FEF3C7] dark:bg-amber-950/50 text-slate-900 dark:text-amber-300 px-1.5 py-0.5 rounded font-extrabold">
                   <span className="inline-block w-2 h-2.5 rounded-[2px] bg-[#ECC94B]" />
                   <span>{match.homeYellowCards + match.awayYellowCards}</span>
                 </span>

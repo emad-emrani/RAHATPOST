@@ -76,7 +76,7 @@ export const Route = createFileRoute("/today")({
     "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=180",
   }),
   staleTime: 60_000,
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 const TODAY_ISRAEL_ITEMS = 7;
@@ -162,4 +162,3 @@ function TodayPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = TodayPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

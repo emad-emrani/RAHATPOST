@@ -327,7 +327,7 @@ export const MatchesBoard: React.FC<MatchesBoardProps> = ({
                       : 'نتائج المباريات المباشرة'}
                   </h2>
                   {liveCount > 0 && (
-                    <span className="inline-flex items-center gap-1.5 bg-rose-600 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full shadow-xs">
+                    <span className="inline-flex items-center gap-1.5 bg-[#ECC94B] text-slate-950 border border-amber-500/40 text-[11px] font-black px-2.5 py-0.5 rounded-full shadow-xs">
                       <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                       <span>{liveCount} جارية الآن</span>
                     </span>
@@ -565,7 +565,7 @@ export const MatchesBoard: React.FC<MatchesBoardProps> = ({
                   جدول ونتائج المباريات المباشرة
                 </h2>
                 {liveCount > 0 && (
-                  <span className="inline-flex items-center gap-1.5 bg-rose-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-xs">
+                  <span className="inline-flex items-center gap-1.5 bg-[#ECC94B] text-slate-950 border border-amber-500/40 text-xs font-black px-3 py-1 rounded-full shadow-xs">
                     <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                     <span>{liveCount} مباراة جارية</span>
                   </span>

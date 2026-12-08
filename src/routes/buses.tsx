@@ -85,7 +85,7 @@ export const Route = createFileRoute("/buses")({
       jsonLd: [breadcrumbLd([{ name: tr("باصات رهط"), path: "/buses" }])],
     }),
   loader: () => ({ now: Date.now() }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -1292,4 +1292,3 @@ function BusesPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = BusesPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

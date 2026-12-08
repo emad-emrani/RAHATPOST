@@ -16,7 +16,7 @@ export const Route = createFileRoute("/app")({
         tr("ثبّت تطبيق رهط بوست على هاتفك (أندرويد وآيفون) بضغطة واحدة: أخبار رهط والنقب، باصات رهط، الدليل والإعلانات، ويعمل حتى بدون اتصال."),
       path: "/app",
     }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function AppPage() {
@@ -70,4 +70,3 @@ function AppPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = AppPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

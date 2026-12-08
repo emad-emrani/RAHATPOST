@@ -36,7 +36,7 @@ export const Route = createFileRoute("/directory/")({
     }),
   loader: () => getApprovedEntries(),
   staleTime: 60_000,
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function DirectoryPage() {
@@ -173,4 +173,3 @@ function DirectoryPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = DirectoryPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/terms")({
         breadcrumbLd([{ name: tr("شروط الاستخدام"), path: "/terms" }]),
       ],
     }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function TermsPage() {
@@ -135,4 +135,3 @@ function TermsPage() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = TermsPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

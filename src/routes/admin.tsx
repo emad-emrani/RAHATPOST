@@ -724,7 +724,7 @@ export const Route = createFileRoute("/admin")({
       }),
     ],
   },
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 const STATUS: Record<BusinessSubmission["status"], string> = {
@@ -12414,4 +12414,3 @@ function GeminiAdmin() {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = AdminPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, { legacyAdminComponent: __rpPreservedLegacyRouteComp });

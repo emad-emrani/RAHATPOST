@@ -155,7 +155,7 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
           <button
             type="button"
             onClick={handleAddBus}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition"
+            className="px-3.5 py-2 rounded-xl bg-[#ECC94B] hover:bg-[#FACC15] text-slate-950 text-xs font-black transition"
           >
             + إضافة خط باص
           </button>
@@ -189,8 +189,8 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    style={{ background: meta.shieldBg }}
-                    className="w-11 h-11 rounded-xl text-white font-black text-base tabular-nums flex items-center justify-center shrink-0 shadow-sm"
+                    style={{ background: meta.shieldBg, color: meta.shieldText }}
+                    className="w-11 h-11 rounded-xl font-black text-base tabular-nums flex items-center justify-center shrink-0 shadow-sm"
                   >
                     {bus.lineNumber}
                   </div>
@@ -239,7 +239,7 @@ export const BusesDashboardControl: React.FC<BusesDashboardControlProps> = ({
             <div className="flex items-center gap-3.5">
               <div
                 style={{ background: activeMeta.shieldBg }}
-                className="w-16 h-16 rounded-2xl text-white flex flex-col items-center justify-center shadow-md"
+                className="w-16 h-16 rounded-2xl flex flex-col items-center justify-center shadow-md"
               >
                 <span className="text-[10px] font-bold">خط</span>
                 <span className="text-2xl font-black tabular-nums leading-none mt-0.5">

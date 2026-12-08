@@ -154,7 +154,7 @@ export interface ThemeColorPreset {
 export const RAHAT_THEME_PRESETS: ThemeColorPreset[] = [
   {
     id: 'rahat-gold',
-    name: 'ذهبي رهط بوست (الأصلي)',
+    name: 'أصفر وأبيض رهط بوست (الأصلي)',
     primaryColor: '#ECC94B',
     secondaryColor: '#1E293B',
     backgroundColor: '#F4F6F9',
@@ -162,11 +162,11 @@ export const RAHAT_THEME_PRESETS: ThemeColorPreset[] = [
     themeMode: 'light',
   },
   {
-    id: 'negev-emerald',
-    name: 'زمردي النقب العصري',
-    primaryColor: '#10B981',
-    secondaryColor: '#0F172A',
-    backgroundColor: '#F0FDF4',
+    id: 'amber-sand',
+    name: 'ذهبي دافئ وأبيض',
+    primaryColor: '#F59E0B',
+    secondaryColor: '#1E293B',
+    backgroundColor: '#FFFBEB',
     surfaceColor: '#FFFFFF',
     themeMode: 'light',
   },
@@ -180,26 +180,8 @@ export const RAHAT_THEME_PRESETS: ThemeColorPreset[] = [
     themeMode: 'light',
   },
   {
-    id: 'crimson-breaking',
-    name: 'عنابي الصحافة العاجلة',
-    primaryColor: '#E11D48',
-    secondaryColor: '#18181B',
-    backgroundColor: '#FFF1F2',
-    surfaceColor: '#FFFFFF',
-    themeMode: 'light',
-  },
-  {
-    id: 'amber-sand',
-    name: 'كهرماني دافئ',
-    primaryColor: '#D97706',
-    secondaryColor: '#1C1917',
-    backgroundColor: '#FFFBEB',
-    surfaceColor: '#FFFFFF',
-    themeMode: 'light',
-  },
-  {
     id: 'night-gold',
-    name: 'ليلي فاخر (داكن ذهبي)',
+    name: 'ليلي فاخر (داكن وأصفر)',
     primaryColor: '#ECC94B',
     secondaryColor: '#0F172A',
     backgroundColor: '#090D16',
@@ -225,7 +207,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: RahatAppearanceSettings = {
   newsCardStyle: 'modern-cards',
   headerStyle: 'classic-white',
   bottomNavStyle: 'classic-fixed',
-  tickerStyle: 'red-alert',
+  tickerStyle: 'gold-ribbon',
   tickerSpeed: 'normal',
 
   fontFamily: 'Cairo',
@@ -248,12 +230,12 @@ export const DEFAULT_SECTIONS_MENU: SectionMenuItem[] = [
     order: 1,
   },
   {
-    id: 'sec-local',
-    label: 'أخبار رهط والنقب',
-    icon: '📰',
-    path: '/news',
-    badge: 'محلي',
-    accentColor: '#1E293B',
+    id: 'sec-buses',
+    label: 'باصات رهط',
+    icon: '🚌',
+    path: '/buses_/stop/$stop',
+    badge: 'خريطة',
+    accentColor: '#ECC94B',
     enabled: true,
     order: 2,
   },
@@ -263,7 +245,7 @@ export const DEFAULT_SECTIONS_MENU: SectionMenuItem[] = [
     icon: '🏆',
     path: '/sports-news',
     badge: 'مباشر',
-    accentColor: '#E11D48',
+    accentColor: '#ECC94B',
     enabled: true,
     order: 3,
   },
@@ -273,17 +255,17 @@ export const DEFAULT_SECTIONS_MENU: SectionMenuItem[] = [
     icon: '🏪',
     path: '/directory',
     badge: 'VIP',
-    accentColor: '#059669',
+    accentColor: '#ECC94B',
     enabled: true,
     order: 4,
   },
   {
-    id: 'sec-buses',
-    label: 'باصات رهط',
-    icon: '🚌',
-    path: '/app',
-    badge: '',
-    accentColor: '#2563EB',
+    id: 'sec-local',
+    label: 'أخبار رهط والنقب',
+    icon: '📰',
+    path: '/news',
+    badge: 'محلي',
+    accentColor: '#1E293B',
     enabled: true,
     order: 5,
   },
@@ -293,48 +275,21 @@ export const DEFAULT_SECTIONS_MENU: SectionMenuItem[] = [
     icon: '🕌',
     path: '/today',
     badge: '',
-    accentColor: '#0D9488',
+    accentColor: '#ECC94B',
     enabled: true,
     order: 6,
   },
-  {
-    id: 'sec-community',
-    label: 'مجتمع ومناسبات',
-    icon: '🤝',
-    path: '/community',
-    badge: '',
-    accentColor: '#7C3AED',
-    enabled: true,
-    order: 7,
-  },
-  {
-    id: 'sec-jobs',
-    label: 'وظائف وإعلانات',
-    icon: '💼',
-    path: '/jobs',
-    badge: 'جديد',
-    accentColor: '#D97706',
-    enabled: true,
-    order: 8,
-  },
 ];
 
+// Buses appear FIRST in the Home Page by default and follow Dashboard order!
 export const DEFAULT_HOME_BLOCKS: HomeBlockOrderItem[] = [
   {
-    id: 'block-weather-prayer',
-    label: 'شريط الطقس ومواقيت الصلاة في رهط',
-    icon: '🌤️',
-    description: 'أنيميشن الطقس الحي وأوقات الأذان أعلى الموقع',
+    id: 'block-rahat-buses',
+    label: 'حافلات وخطوط مواصلات رهط (مع الخريطة المباشرة)',
+    icon: '🚌',
+    description: 'يظهر أول شيء في الصفحة الرئيسية مع تتبع الباص على الخريطة',
     enabled: true,
     order: 1,
-  },
-  {
-    id: 'block-breaking-ticker',
-    label: 'شريط الأخبار العاجلة المتحرك',
-    icon: '⚡',
-    description: 'التنبيهات الإخبارية الفورية لمدينة رهط والنقب',
-    enabled: true,
-    order: 2,
   },
   {
     id: 'block-sections-menu',
@@ -342,23 +297,15 @@ export const DEFAULT_HOME_BLOCKS: HomeBlockOrderItem[] = [
     icon: '🗂️',
     description: 'تتغير تلقائياً حسب الشكل المختار في قسم المظهر',
     enabled: true,
-    order: 3,
-  },
-  {
-    id: 'block-hero-slider',
-    label: 'السلايدر والأخبار الرئيسية البارزة',
-    icon: '🖼️',
-    description: 'أهم عناوين وتقارير اليوم المصورة',
-    enabled: true,
-    order: 4,
+    order: 2,
   },
   {
     id: 'block-live-matches',
     label: 'مربعات نتائج المباريات المباشرة (مع توسعة الأسبوع)',
     icon: '🏆',
-    description: 'نتائج الدوريات الـ 22 ومباريات النقب بأنيميشن مباشر',
+    description: 'نتائج الدوريات الـ 22 ومباريات النقب بألوان الموقع الأصفر والأبيض',
     enabled: true,
-    order: 5,
+    order: 3,
   },
   {
     id: 'block-directory-grid',
@@ -366,39 +313,39 @@ export const DEFAULT_HOME_BLOCKS: HomeBlockOrderItem[] = [
     icon: '🏪',
     description: 'شبكة شعارات المصالح التجارية وحالة الفتح والعروض',
     enabled: true,
+    order: 4,
+  },
+  {
+    id: 'block-weather-prayer',
+    label: 'شريط الطقس ومواقيت الصلاة في رهط',
+    icon: '🌤️',
+    description: 'أنيميشن الطقس الحي وأوقات الأذان',
+    enabled: true,
+    order: 5,
+  },
+  {
+    id: 'block-breaking-ticker',
+    label: 'شريط الأخبار العاجلة المتحرك',
+    icon: '⚡',
+    description: 'التنبيهات الإخبارية الفورية لمدينة رهط والنقب',
+    enabled: true,
     order: 6,
   },
   {
-    id: 'block-rahat-buses',
-    label: 'لوحة أرقام ومواعيد باصات رهط',
-    icon: '🚌',
-    description: 'خطوط جاليم ومتروبولين مرتبة بالأرقام ومواعيد الانطلاق',
+    id: 'block-hero-slider',
+    label: 'السلايدر والأخبار الرئيسية البارزة',
+    icon: '🖼️',
+    description: 'أهم عناوين وتقارير اليوم المصورة',
     enabled: true,
     order: 7,
-  },
-  {
-    id: 'block-local-news',
-    label: 'تغطيات بلدية رهط وأخبار الأحياء',
-    icon: '🏘️',
-    description: 'آخر المستجدات الخدمية والمشاريع المحلية',
-    enabled: true,
-    order: 8,
-  },
-  {
-    id: 'block-negev-news',
-    label: 'أخبار بلدات النقب والمنطقة',
-    icon: '📍',
-    description: 'تغطيات شاملة من بئر السبع وكافة بلدات النقب',
-    enabled: true,
-    order: 9,
   },
   {
     id: 'block-ads-banners',
     label: 'المساحات الإعلانية والرعاة المحليون',
     icon: '📢',
-    description: 'وحدات Google AdSense والبنرات التجارية المحلية',
+    description: 'وحدات Google AdSense / AdMob والبنرات التجارية المحلية',
     enabled: true,
-    order: 10,
+    order: 8,
   },
 ];
 
@@ -428,17 +375,6 @@ export const DEFAULT_NEWS_ARTICLES: RahatAdminNewsArticle[] = [
     publishedAt: 'اليوم',
     views: 1420,
   },
-  {
-    id: 'news-2',
-    title: 'تحديث شامل في خدمات المواصلات العامة وربط أحياء رهط بمحطة قطار لهفيم وبئر السبع',
-    category: 'باصات ومواصلات',
-    summary: 'تعزيز تردد الخطوط الداخلية والخارجية لتسهيل تنقل الطلاب والعاملين يومياً.',
-    imageUrl: '',
-    isBreaking: false,
-    isFeatured: true,
-    publishedAt: 'اليوم',
-    views: 980,
-  },
 ];
 
 export const DEFAULT_ADS_AND_API: RahatAdsAndApiConfig = {
@@ -456,7 +392,8 @@ export const DEFAULT_ADS_AND_API: RahatAdsAndApiConfig = {
   enabledLanguages: ['ar', 'he'],
 };
 
-const DASHBOARD_STORAGE_KEY = 'rahatpost_unified_dashboard_v3';
+const DASHBOARD_STORAGE_KEY = 'rahatpost_unified_dashboard_v4';
+const LEGACY_V3_KEY = 'rahatpost_unified_dashboard_v3';
 const LEGACY_APPEARANCE_KEY = 'rahatpost_appearance_settings';
 export const APPEARANCE_SYNC_EVENT = 'rahatpost-appearance-updated';
 
@@ -488,7 +425,9 @@ export function loadRahatDashboardState(): RahatFullDashboardState {
   if (typeof window === 'undefined') return defaultState;
 
   try {
-    const raw = window.localStorage.getItem(DASHBOARD_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(DASHBOARD_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_V3_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<RahatFullDashboardState>;
       return {
@@ -504,7 +443,6 @@ export function loadRahatDashboardState(): RahatFullDashboardState {
       };
     }
 
-    // Migrate gracefully from any older dashboard localStorage keys if present
     const legacyRaw =
       window.localStorage.getItem(LEGACY_APPEARANCE_KEY) ||
       window.localStorage.getItem('rahatpost_settings') ||
@@ -524,7 +462,7 @@ export function loadRahatDashboardState(): RahatFullDashboardState {
       };
     }
   } catch {
-    // Corrupted JSON in localStorage: recover cleanly without crashing
+    // Recover cleanly
   }
 
   return defaultState;
@@ -562,7 +500,7 @@ export async function syncDashboardStateWithApi(
     return {
       ok: true,
       mode: 'local',
-      message: 'تم الحفظ وتطبيق المظهر فوراً على الموقع',
+      message: 'تم الحفظ وتطبيق المظهر فوراً على الموقع والتطبيق',
     };
   }
 
@@ -587,13 +525,13 @@ export async function syncDashboardStateWithApi(
     return {
       ok: true,
       mode: 'local',
-      message: 'تم تطبيق المظهر وحفظ الإعدادات فوراً في المتصفح (الوضع الساكن بدون خادم API)',
+      message: 'تم تطبيق المظهر وحفظ الإعدادات فوراً في التطبيق والمتصفح',
     };
   } catch {
     return {
       ok: true,
       mode: 'local',
-      message: 'تم تطبيق المظهر وحفظ جميع التغييرات فوراً على الموقع',
+      message: 'تم تطبيق المظهر وحفظ جميع التغييرات فوراً',
     };
   }
 }
@@ -708,18 +646,20 @@ export function applyAppearanceToDOM(
     document.head.appendChild(styleEl);
   }
 
+  // Includes iOS/Android Safe-Area & Capacitor WebView compatibility rules
   styleEl.textContent = `
     body, button, input, select, textarea {
       font-family: var(--rp-font-family);
+      -webkit-tap-highlight-color: transparent;
     }
     html:not(.dark) body {
       background-color: var(--rp-bg);
     }
-    .rp-themed-primary-bg {
-      background-color: var(--rp-primary) !important;
+    .rp-safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
     }
-    .rp-themed-secondary-bg {
-      background-color: var(--rp-secondary) !important;
+    .rp-safe-bottom {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
     }
     html[data-rp-radius="sharp"] main section,
     html[data-rp-radius="sharp"] main article {
@@ -755,7 +695,7 @@ export function applyAppearanceToDOM(
       backdrop-filter: blur(14px) !important;
     }
     html[data-rp-bottom-nav="floating-dock"] nav.fixed.bottom-0 {
-      bottom: 10px !important;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 10px) !important;
       left: 12px !important;
       right: 12px !important;
       border-radius: 22px !important;
@@ -786,7 +726,6 @@ export function generateAdsTxtContent(config: RahatAdsAndApiConfig): string {
   return lines.join('\n') + '\n';
 }
 
-// Auto-boot live appearance styles as soon as module is imported in the browser
 if (typeof window !== 'undefined') {
   try {
     applyAppearanceToDOM();

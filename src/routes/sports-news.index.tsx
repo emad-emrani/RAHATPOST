@@ -43,7 +43,7 @@ export const Route = createFileRoute("/sports-news/")({
     return { ...sports, matches };
   },
   staleTime: 60_000,
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 function SportsNewsPage() {
@@ -2017,4 +2017,3 @@ export function FullMatchesBoard({ initial }: { initial: MatchesBoardData | null
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = SportsNewsPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

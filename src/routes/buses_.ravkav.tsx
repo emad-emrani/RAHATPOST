@@ -21,7 +21,7 @@ export const Route = createFileRoute("/buses_/ravkav")({
       path: "/buses/ravkav",
       jsonLd: [breadcrumbLd([{ name: tr("باصات رهط"), path: "/buses" }, { name: tr("رب-كاف"), path: "/buses/ravkav" }])],
     }),
-  component: __RpWiredRouteComponent,
+  component: __rpPreservedLegacyRouteComp,
 });
 
 /** Official services only (MOT-authorised Rav-Kav Online, the National Public Transport Authority, «על הקו» centres). */
@@ -133,4 +133,3 @@ function PointsMap({ points }: { points: RavKavPoint[] }) {
 }
 
 export const __rpPreservedLegacyRouteComp: (props: any) => any = RavKavPage;
-const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);

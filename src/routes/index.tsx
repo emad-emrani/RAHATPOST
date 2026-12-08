@@ -94,7 +94,7 @@ export const Route = createFileRoute("/")({
   // New items must show up within a minute or two: short CDN cache, revalidated in the background.
   headers: () => ({ "Cache-Control": HOME_CACHE }),
   staleTime: 60_000,
-  component: __RpWiredHomeRoute,
+  component: __rpOriginalHomeComp,
 });
 
 const HOME_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=180";
@@ -3927,4 +3927,3 @@ ${userExtraCss}`}</style>
 
 
 export const __rpOriginalHomeComp: (props: any) => any = Home;
-const __RpWiredHomeRoute: __RpHomeReact.FC = () => __RpHomeReact.createElement(__RpHomeReact.Fragment, null, __RpHomeReact.createElement('div', { className: 'max-w-7xl mx-auto w-full px-3.5 sm:px-6 pt-3 pb-1' }, __RpHomeReact.createElement(__RpHomeSectionsBar, null)), __RpHomeReact.createElement(__rpOriginalHomeComp, null), __RpHomeReact.createElement('div', { className: 'max-w-7xl mx-auto w-full px-3.5 sm:px-6 py-5 space-y-6 pb-24' }, __RpHomeReact.createElement(__RpFallbackDir, { isHomeWidget: true })));
