@@ -31,10 +31,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Unpack Upgraded Modules, Connect TanStack Routes & Audit Mobile Compatibility
+      - name: Unpack Upgraded Modules & Wire Pages Without Touching TanStack Route AST
         run: |
           cat << 'RAHAT_MASTER_BUNDLE_EOF' > .rahat-master-bundle.gz.b64
-          H4sIAOwUGGsC/+y9a3Mcx5Ug+ldSstbdbXU3Gg2CD/AVIAhKHPM1BCVfD4RLFroL6DK7u1pV3QRh
+          H4sIAB4jGGsC/+y9a3Mcx5Ug+ldSstbdbXU3Gg2CD/AVIAhKHPM1BCVfD4RLFroL6DK7u1pV3QRh
           TEdcShSl0frOI2ZmPzgmwmtrZVG0JA5FyTIVO7EfNvY/AF/1B64j9g/cc05mVmVmZVZXAyD9WHuG
           QldWZlbmyZMnT57nzstx1Jppe0NvJvI63vB8EPmtYRhtn4ei+jB+eYG97N8dhNGQdf0hO798Y3np
           xvL5m+cvXocfV6//+Oa1xRuvs9OsNNOWTUsn3+q/1RetNkb91jAI+yzy47B7x78U3PGveHeuecNO
@@ -1262,7 +1262,7 @@ jobs:
           const path = require('path');
           const zlib = require('zlib');
 
-          // 1. Unpack all 18 modules into src/
+          // 1. Unpack all 18 upgraded modules into src/data, src/components, src/pages
           const rawB64 = fs.readFileSync('.rahat-master-bundle.gz.b64', 'utf8').replace(/\s+/g, '');
           const bundleFiles = JSON.parse(zlib.gunzipSync(Buffer.from(rawB64, 'base64')).toString('utf8'));
           fs.unlinkSync('.rahat-master-bundle.gz.b64');
@@ -1272,7 +1272,7 @@ jobs:
             fs.mkdirSync(path.dirname(targetPath), { recursive: true });
             fs.writeFileSync(targetPath, content, 'utf8');
             OUR_GENERATED_FILES.add(path.normalize(targetPath));
-            console.log('[1/7] Wrote module:', targetPath);
+            console.log('[1/6] Wrote module:', targetPath);
           }
 
           function walkFiles(dir, extFilter) {
@@ -1297,8 +1297,40 @@ jobs:
               const fixed = txt.replace(/^Import(\s+(?:\*\s+as\s+|type\s+|\{|[A-Za-z_$]))/gm, 'import$1');
               if (fixed !== txt) {
                 fs.writeFileSync(f, fixed, 'utf8');
-                console.log('[2/7] Fixed capital Import typo in:', f);
+                console.log('[2/6] Fixed capital Import typo in:', f);
               }
+            }
+          }
+
+          // 3. Clean up any previously injected wrapper symbols inside src/routes/*.tsx so TanStack Start AST crawler parses cleanly!
+          const routeFiles = walkFiles('src/routes', (n) => n.endsWith('.tsx'));
+          for (const rf of routeFiles) {
+            let code = fs.readFileSync(rf, 'utf8');
+            let changed = false;
+
+            // Restore any previous __RpWiredRouteComponent or __RpOrderedHomeRoute back to the preserved original expression
+            if (code.includes('__RpWiredRouteComponent') && code.includes('export const __rpPreservedLegacyRouteComp')) {
+              code = code
+                .replace(/component:\s*__RpWiredRouteComponent/g, 'component: __rpPreservedLegacyRouteComp')
+                .replace(/const __RpWiredRouteComponent:[\s\S]*$/m, '');
+              changed = true;
+            }
+            if (code.includes('__RpOrderedHomeRoute') && code.includes('export const __rpLegacyHomeRootComp')) {
+              code = code
+                .replace(/component:\s*__RpOrderedHomeRoute/g, 'component: __rpLegacyHomeRootComp')
+                .replace(/const __RpOrderedHomeRoute:[\s\S]*$/m, '');
+              changed = true;
+            }
+            if (code.includes('__RpWiredHomeRoute') && code.includes('export const __rpOriginalHomeComp')) {
+              code = code
+                .replace(/component:\s*__RpWiredHomeRoute/g, 'component: __rpOriginalHomeComp')
+                .replace(/const __RpWiredHomeRoute:[\s\S]*$/m, '');
+              changed = true;
+            }
+
+            if (changed) {
+              fs.writeFileSync(rf, code, 'utf8');
+              console.log('[3/6] Restored clean createFileRoute AST in:', rf);
             }
           }
 
@@ -1308,217 +1340,6 @@ jobs:
             let rel = path.posix.relative(fromDir, target);
             if (!rel.startsWith('.')) rel = './' + rel;
             return rel;
-          }
-
-          function findLastImportInsertionPoint(code) {
-            let lastEnd = 0;
-            const directiveMatch = /^(\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*['"]use client['"];?\s*\n?)/.exec(code);
-            if (directiveMatch) {
-              lastEnd = directiveMatch[0].length;
-            }
-            const importRe = /^[ \t]*import\b[\s\S]*?from\s*['"][^'"]+['"];?[ \t]*\r?\n?|^[ \t]*import\s*['"][^'"]+['"];?[ \t]*\r?\n?/gm;
-            let m;
-            while ((m = importRe.exec(code)) !== null) {
-              lastEnd = m.index + m[0].length;
-            }
-            return lastEnd;
-          }
-
-          function insertImportsSafely(code, importLines) {
-            const pos = findLastImportInsertionPoint(code);
-            const prefix = code.slice(0, pos);
-            const suffix = code.slice(pos);
-            const sepBefore = prefix.length > 0 && !prefix.endsWith('\n') ? '\n' : '';
-            return prefix + sepBefore + importLines.join('\n') + '\n' + suffix;
-          }
-
-          // Balanced JS/TSX Lexer for TanStack Router
-          function skipStringOrComment(code, i) {
-            const ch = code[i];
-            const next = code[i + 1];
-            if (ch === '/' && next === '/') {
-              i += 2;
-              while (i < code.length && code[i] !== '\n') i++;
-              return i;
-            }
-            if (ch === '/' && next === '*') {
-              i += 2;
-              while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) i++;
-              return Math.min(code.length, i + 2);
-            }
-            if (ch === "'" || ch === '"') {
-              const quote = ch;
-              i++;
-              while (i < code.length) {
-                if (code[i] === '\\') { i += 2; continue; }
-                if (code[i] === quote) return i + 1;
-                i++;
-              }
-              return i;
-            }
-            if (ch === '`') {
-              i++;
-              while (i < code.length) {
-                if (code[i] === '\\') { i += 2; continue; }
-                if (code[i] === '`') return i + 1;
-                if (code[i] === '$' && code[i + 1] === '{') {
-                  i += 2;
-                  let depth = 1;
-                  while (i < code.length && depth > 0) {
-                    const skipped = skipStringOrComment(code, i);
-                    if (skipped !== i) { i = skipped; continue; }
-                    if (code[i] === '{') depth++;
-                    else if (code[i] === '}') depth--;
-                    i++;
-                  }
-                  continue;
-                }
-                i++;
-              }
-              return i;
-            }
-            return i;
-          }
-
-          function findMatchingClose(code, openIdx, openChar, closeChar) {
-            let depth = 1;
-            let i = openIdx + 1;
-            while (i < code.length && depth > 0) {
-              const skipped = skipStringOrComment(code, i);
-              if (skipped !== i) { i = skipped; continue; }
-              if (code[i] === openChar) depth++;
-              else if (code[i] === closeChar) {
-                depth--;
-                if (depth === 0) return i;
-              }
-              i++;
-            }
-            return -1;
-          }
-
-          function skipWsAndComments(code, i) {
-            while (i < code.length) {
-              if (/\s/.test(code[i])) { i++; continue; }
-              if (code[i] === '/' && (code[i + 1] === '/' || code[i + 1] === '*')) {
-                i = skipStringOrComment(code, i);
-                continue;
-              }
-              break;
-            }
-            return i;
-          }
-
-          function findTanstackRouteComponentProp(code) {
-            const re = /\bcreate(?:Lazy)?FileRoute\b/g;
-            let m;
-            while ((m = re.exec(code)) !== null) {
-              let i = skipWsAndComments(code, m.index + m[0].length);
-              if (code[i] === '<') {
-                const closeGen = findMatchingClose(code, i, '<', '>');
-                if (closeGen === -1) continue;
-                i = skipWsAndComments(code, closeGen + 1);
-              }
-              if (code[i] !== '(') continue;
-              const firstParenClose = findMatchingClose(code, i, '(', ')');
-              if (firstParenClose === -1) continue;
-
-              let optionsBraceOpen = -1;
-              const insideFirst = skipWsAndComments(code, i + 1);
-              if (code[insideFirst] === '{') {
-                optionsBraceOpen = insideFirst;
-              } else {
-                let afterFirst = skipWsAndComments(code, firstParenClose + 1);
-                if (code[afterFirst] === '(') {
-                  const insideSecond = skipWsAndComments(code, afterFirst + 1);
-                  if (code[insideSecond] === '{') {
-                    optionsBraceOpen = insideSecond;
-                  }
-                }
-              }
-              if (optionsBraceOpen === -1) continue;
-              const optionsBraceClose = findMatchingClose(code, optionsBraceOpen, '{', '}');
-              if (optionsBraceClose === -1) continue;
-
-              let p = optionsBraceOpen + 1;
-              let atPropStart = true;
-              let braceD = 0, parenD = 0, bracketD = 0;
-
-              while (p < optionsBraceClose) {
-                p = skipWsAndComments(code, p);
-                if (p >= optionsBraceClose) break;
-
-                if (atPropStart && braceD === 0 && parenD === 0 && bracketD === 0) {
-                  if (code.slice(p, p + 3) === '...') {
-                    atPropStart = false;
-                    p += 3;
-                    continue;
-                  }
-                  const idMatch = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(code.slice(p));
-                  if (idMatch) {
-                    const propName = idMatch[0];
-                    const keyStart = p;
-                    const keyEnd = p + propName.length;
-                    const afterKey = skipWsAndComments(code, keyEnd);
-
-                    if (propName === 'component') {
-                      if (code[afterKey] === ':') {
-                        const valStart = skipWsAndComments(code, afterKey + 1);
-                        let v = valStart;
-                        let b1 = 0, b2 = 0, b3 = 0;
-                        while (v < optionsBraceClose) {
-                          const sk = skipStringOrComment(code, v);
-                          if (sk !== v) { v = sk; continue; }
-                          const c = code[v];
-                          if (c === '{') b1++;
-                          else if (c === '}') b1--;
-                          else if (c === '(') b2++;
-                          else if (c === ')') b2--;
-                          else if (c === '[') b3++;
-                          else if (c === ']') b3--;
-                          else if (c === ',' && b1 === 0 && b2 === 0 && b3 === 0) {
-                            break;
-                          }
-                          v++;
-                        }
-                        return {
-                          optionsBraceOpen,
-                          optionsBraceClose,
-                          keyStart,
-                          replaceStart: keyStart,
-                          replaceEnd: v,
-                          oldExpr: code.slice(valStart, v).trim(),
-                        };
-                      } else if (code[afterKey] === ',' || afterKey === optionsBraceClose) {
-                        return {
-                          optionsBraceOpen,
-                          optionsBraceClose,
-                          keyStart,
-                          replaceStart: keyStart,
-                          replaceEnd: keyEnd,
-                          oldExpr: 'component',
-                        };
-                      }
-                    }
-                  }
-                  atPropStart = false;
-                }
-
-                const sk = skipStringOrComment(code, p);
-                if (sk !== p) { p = sk; continue; }
-                const ch = code[p];
-                if (ch === '{') braceD++;
-                else if (ch === '}') braceD--;
-                else if (ch === '(') parenD++;
-                else if (ch === ')') parenD--;
-                else if (ch === '[') bracketD++;
-                else if (ch === ']') bracketD--;
-                else if (ch === ',' && braceD === 0 && parenD === 0 && bracketD === 0) {
-                  atPropStart = true;
-                }
-                p++;
-              }
-            }
-            return null;
           }
 
           function extractNamedExports(code) {
@@ -1539,112 +1360,44 @@ jobs:
             return Array.from(names);
           }
 
-          function resolveImportedLocalFiles(fromFile, code) {
-            const texts = [code];
+          // 4. Inspect src/routes/*.tsx (READ-ONLY) to discover exact route paths & imported page files
+          let detectedDirPath = '/directory';
+          let detectedBusPath = '/buses';
+          let detectedMatchPath = '/matches';
+          let detectedNewsPath = '/news';
+          let detectedTodayPath = '/today';
+
+          const routeImportsMap = []; // { routeFile, routePath, importedFiles: string[] }
+
+          for (const rf of routeFiles) {
+            const code = fs.readFileSync(rf, 'utf8');
+            const pathMatch = /\bcreate(?:Lazy)?FileRoute\s*\(\s*(['"`])([^'"`]+)\1\s*\)/.exec(code);
+            const rawPath = pathMatch ? pathMatch[2] : '';
+            const cleanPath = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+
+            if (/^\/(directory|shops|businesses|guide|dalil|stores|places)/i.test(cleanPath)) detectedDirPath = cleanPath;
+            if (/^\/(buses|bus|transport|transportation|galim)/i.test(cleanPath)) detectedBusPath = cleanPath;
+            if (/^\/(matches|live-matches|live|broadcast|sports|scores|football)/i.test(cleanPath)) detectedMatchPath = cleanPath;
+            if (/^\/(news|articles|posts|local)/i.test(cleanPath)) detectedNewsPath = cleanPath;
+            if (/^\/(today|weather|prayer)/i.test(cleanPath)) detectedTodayPath = cleanPath;
+
+            const importedFiles = [];
             const impRe = /from\s*['"](\.[^'"]+)['"]/g;
-            let m;
-            while ((m = impRe.exec(code)) !== null) {
-              const base = path.resolve(path.dirname(fromFile), m[1]);
+            let im;
+            while ((im = impRe.exec(code)) !== null) {
+              const base = path.resolve(path.dirname(rf), im[1]);
               for (const cand of [base + '.tsx', base + '.ts', path.join(base, 'index.tsx'), path.join(base, 'index.ts')]) {
                 if (fs.existsSync(cand)) {
-                  try { texts.push(fs.readFileSync(cand, 'utf8')); } catch {}
+                  importedFiles.push(path.relative(process.cwd(), cand));
                   break;
                 }
               }
             }
-            return texts.join('\n');
+            routeImportsMap.push({ routeFile: rf, cleanPath, importedFiles });
+            console.log(`[4/6] Inspected route ${rf} (${cleanPath || 'root'}) -> imports:`, importedFiles);
           }
 
-          // 3. Scan src/routes/ and classify all TanStack Router routes
-          const routeEntries = [];
-          const rawRouteFiles = walkFiles('src/routes', (n, full) => {
-            if (!n.endsWith('.tsx')) return false;
-            if (/\.(test|spec)\.tsx$/.test(n)) return false;
-            const rel = path.relative('src/routes', full);
-            if (rel.split(path.sep).some((seg) => seg.startsWith('-'))) return false;
-            return true;
-          });
-
-          console.log('[3/7] Found TanStack route files:', rawRouteFiles);
-
-          for (const rf of rawRouteFiles) {
-            const code = fs.readFileSync(rf, 'utf8');
-            const isRoot = path.basename(rf).startsWith('__root') || /\bcreateRootRoute(?:WithContext)?\b/.test(code);
-            const pathMatch = /\bcreate(?:Lazy)?FileRoute\s*\(\s*(['"`])([^'"`]+)\1\s*\)/.exec(code);
-            let routePath = pathMatch ? pathMatch[2] : '';
-            if (!routePath && !isRoot) {
-              let rel = path.relative('src/routes', rf).split(path.sep).join('/');
-              rel = rel.replace(/\.lazy\.tsx$/, '').replace(/\.tsx$/, '');
-              if (rel === 'index') routePath = '/';
-              else if (rel.endsWith('/index')) routePath = '/' + rel.slice(0, -6) + '/';
-              else routePath = '/' + rel.replace(/\./g, '/');
-            }
-            const cleanPath = routePath === '/' ? '/' : routePath.replace(/\/+$/, '');
-            const compProp = isRoot ? null : findTanstackRouteComponentProp(code);
-            const hasOutlet = /<Outlet\b/.test(code);
-            const resolvedText = resolveImportedLocalFiles(rf, code);
-
-            routeEntries.push({
-              filePath: rf,
-              code,
-              isRoot,
-              routePath,
-              cleanPath,
-              compProp,
-              hasOutlet,
-              resolvedText,
-            });
-          }
-
-          function pickLeafRoutes(predicate) {
-            const matched = routeEntries.filter((e) => !e.isRoot && e.compProp && !e.cleanPath.includes('$') && predicate(e));
-            if (matched.length <= 1) return matched;
-            const nonOutlet = matched.filter((e) => !e.hasOutlet);
-            return nonOutlet.length > 0 ? nonOutlet : matched;
-          }
-
-          const isAdminEntry = (e) =>
-            /^\/(admin|admin-pro|dashboard|control|panel|cms)(\/|$)/i.test(e.cleanPath) ||
-            e.code.includes('admin-pro');
-
-          const homeRoutes = pickLeafRoutes((e) => e.cleanPath === '/');
-          const adminRoutes = pickLeafRoutes((e) => isAdminEntry(e));
-
-          const directoryRoutes = pickLeafRoutes((e) => {
-            if (e.cleanPath === '/' || isAdminEntry(e)) return false;
-            if (/^\/(directory|shops|businesses|guide|dalil|stores|places|services-directory)$/i.test(e.cleanPath)) return true;
-            return e.resolvedText.includes('دليل محلات') || e.resolvedText.includes('دليل المصالح');
-          });
-
-          const busesRoutes = pickLeafRoutes((e) => {
-            if (e.cleanPath === '/' || isAdminEntry(e)) return false;
-            if (/^\/(buses|bus|transport|transportation|galim)$/i.test(e.cleanPath)) return true;
-            return (
-              e.resolvedText.includes('باصات رهط') ||
-              e.resolvedText.includes('مواعيد الباصات') ||
-              e.resolvedText.includes('مواعيد الحافلات') ||
-              (e.resolvedText.includes('باصات') && (e.resolvedText.includes('غاليم') || e.resolvedText.includes('Galim')))
-            );
-          });
-
-          const matchesRoutes = pickLeafRoutes((e) => {
-            if (e.cleanPath === '/' || isAdminEntry(e)) return false;
-            if (/^\/(matches|live-matches|live|broadcast|sports|scores|football)$/i.test(e.cleanPath)) return true;
-            return (
-              e.resolvedText.includes('جدول ونتائج المباريات') ||
-              e.resolvedText.includes('نتائج المباريات المباشرة')
-            );
-          });
-
-          const newsRoute = routeEntries.find((e) => !e.isRoot && /^\/(news|articles|posts|local)$/i.test(e.cleanPath));
-          const todayRoute = routeEntries.find((e) => !e.isRoot && /^\/(today|weather|prayer)$/i.test(e.cleanPath));
-
-          const detectedDirPath = directoryRoutes[0]?.cleanPath || '/directory';
-          const detectedBusPath = busesRoutes[0]?.cleanPath || '/buses';
-          const detectedMatchPath = matchesRoutes[0]?.cleanPath || '/matches';
-          const detectedNewsPath = newsRoute?.cleanPath || '/news';
-          const detectedTodayPath = todayRoute?.cleanPath || '/today';
-
+          // Update detected paths in data modules
           function replaceInFile(filePath, searchStr, replaceStr) {
             if (!fs.existsSync(filePath)) return;
             const src = fs.readFileSync(filePath, 'utf8');
@@ -1652,22 +1405,9 @@ jobs:
               fs.writeFileSync(filePath, src.replace(searchStr, replaceStr), 'utf8');
             }
           }
-
-          replaceInFile(
-            'src/data/rahatDirectoryData.ts',
-            "export let DETECTED_DIRECTORY_PATH = '/directory';",
-            `export let DETECTED_DIRECTORY_PATH = '${detectedDirPath}';`
-          );
-          replaceInFile(
-            'src/data/rahatBusesData.ts',
-            "export let DETECTED_BUSES_PATH = '/buses';",
-            `export let DETECTED_BUSES_PATH = '${detectedBusPath}';`
-          );
-          replaceInFile(
-            'src/data/rahatMatchesService.ts',
-            "export let DETECTED_MATCHES_PATH = '/matches';",
-            `export let DETECTED_MATCHES_PATH = '${detectedMatchPath}';`
-          );
+          replaceInFile('src/data/rahatDirectoryData.ts', "export let DETECTED_DIRECTORY_PATH = '/directory';", `export let DETECTED_DIRECTORY_PATH = '${detectedDirPath}';`);
+          replaceInFile('src/data/rahatBusesData.ts', "export let DETECTED_BUSES_PATH = '/buses';", `export let DETECTED_BUSES_PATH = '${detectedBusPath}';`);
+          replaceInFile('src/data/rahatMatchesService.ts', "export let DETECTED_MATCHES_PATH = '/matches';", `export let DETECTED_MATCHES_PATH = '${detectedMatchPath}';`);
 
           if (fs.existsSync('src/data/rahatAppearanceEngine.ts')) {
             let eng = fs.readFileSync('src/data/rahatAppearanceEngine.ts', 'utf8');
@@ -1680,119 +1420,143 @@ jobs:
             fs.writeFileSync('src/data/rahatAppearanceEngine.ts', eng, 'utf8');
           }
 
-          // 4. Boot Appearance Engine in src/routes/__root.tsx
-          const rootEntry = routeEntries.find((e) => e.isRoot);
-          if (rootEntry && !rootEntry.code.includes('rahatAppearanceEngine')) {
-            const relEngine = toPosixImport(rootEntry.filePath, 'src/data/rahatAppearanceEngine');
-            const updatedRoot = insertImportsSafely(rootEntry.code, [`import '${relEngine}';`]);
-            fs.writeFileSync(rootEntry.filePath, updatedRoot, 'utf8');
-            console.log('[4/7] Bootstrapped live appearance engine in:', rootEntry.filePath);
-          }
-
-          // 5. Wire Dedicated TanStack Routes: Directory, Buses, Matches, Admin
-          function wireTanstackRouteToPage(entry, targetModuleFromSrc, exportedSymbol, passLegacyAsPropName) {
-            const currentCode = fs.readFileSync(entry.filePath, 'utf8');
-            if (currentCode.includes('__RpWiredRouteComponent')) {
-              console.log('  Already wired route:', entry.filePath);
-              return;
-            }
-            const prop = findTanstackRouteComponentProp(currentCode);
-            if (!prop) return;
-
-            const relImport = toPosixImport(entry.filePath, targetModuleFromSrc);
-            const replacedOptionsCode =
-              currentCode.slice(0, prop.replaceStart) +
-              'component: __RpWiredRouteComponent' +
-              currentCode.slice(prop.replaceEnd);
-
-            const importLines = [
-              `import * as __RpReact from 'react';`,
-              `import { ${exportedSymbol} as __RpTargetPage } from '${relImport}';`,
+          // 5. Bridge existing page & component files OUTSIDE src/routes/ (so TanStack Start routeTree is 100% untouched!)
+          function bridgeTargetFile(targetFile, sourceModuleFromSrc, primaryExport, extraExports = []) {
+            const norm = path.normalize(targetFile);
+            if (!fs.existsSync(norm) || OUR_GENERATED_FILES.has(norm)) return false;
+            const oldCode = fs.readFileSync(norm, 'utf8');
+            const existingNames = extractNamedExports(oldCode).filter(
+              (n) => n !== primaryExport && !extraExports.includes(n)
+            );
+            const relImport = toPosixImport(norm, sourceModuleFromSrc);
+            const aliases = [
+              primaryExport,
+              ...extraExports,
+              ...existingNames.map((n) => `${primaryExport} as ${n}`),
+              'default',
             ];
-
-            let footerLines = `\nexport const __rpPreservedLegacyRouteComp: (props: any) => any = ${prop.oldExpr};\n`;
-            if (passLegacyAsPropName) {
-              footerLines += `const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, { ${passLegacyAsPropName}: __rpPreservedLegacyRouteComp });\n`;
-            } else {
-              footerLines += `const __RpWiredRouteComponent: __RpReact.FC = () => __RpReact.createElement(__RpTargetPage, null);\n`;
-            }
-
-            const finalCode = insertImportsSafely(replacedOptionsCode, importLines) + footerLines;
-            fs.writeFileSync(entry.filePath, finalCode, 'utf8');
-            console.log(`[5/7] Wired TanStack route ${entry.filePath} (${entry.routePath}) -> ${exportedSymbol}`);
+            const bridgeCode = `export { ${aliases.join(', ')} } from '${relImport}';\n`;
+            fs.writeFileSync(norm, bridgeCode, 'utf8');
+            console.log(`[5/6] Bridged ${norm} -> ${sourceModuleFromSrc}`);
+            return true;
           }
 
-          for (const dEntry of directoryRoutes) {
-            wireTanstackRouteToPage(dEntry, 'src/pages/RahatDirectoryPage', 'RahatDirectoryPage', null);
-          }
-          for (const bEntry of busesRoutes) {
-            wireTanstackRouteToPage(bEntry, 'src/pages/RahatBusesPage', 'RahatBusesPage', null);
-          }
-          for (const mEntry of matchesRoutes) {
-            wireTanstackRouteToPage(mEntry, 'src/pages/RahatMatchesPage', 'RahatMatchesPage', null);
-          }
-          for (const aEntry of adminRoutes) {
-            wireTanstackRouteToPage(aEntry, 'src/pages/AdminDashboard', 'AdminDashboard', 'legacyAdminComponent');
-          }
-
-          // 6. Wire Home Page (src/routes/index.tsx) with HomeOrderedWidgetsStack so Buses appear FIRST
-          //    and follow AdminDashboard homeBlocks order cleanly!
-          if (homeRoutes.length > 0) {
-            const homeEntry = homeRoutes[0];
-            let routeFileCode = fs.readFileSync(homeEntry.filePath, 'utf8');
-
-            // If an earlier run wrapped index.tsx with __RpWiredHomeRoute, unwrap cleanly first so we upgrade cleanly
-            if (routeFileCode.includes('__RpWiredHomeRoute') && routeFileCode.includes('export const __rpOriginalHomeComp')) {
-              routeFileCode = routeFileCode.replace(
-                /component:\s*__RpWiredHomeRoute/,
-                'component: __rpOriginalHomeComp'
-              );
-            }
-
-            if (!routeFileCode.includes('__RpOrderedHomeRoute')) {
-              const rProp = findTanstackRouteComponentProp(routeFileCode);
-              if (rProp) {
-                const relStack = toPosixImport(homeEntry.filePath, 'src/components/HomeOrderedWidgetsStack');
-                const patchedRouteCode =
-                  routeFileCode.slice(0, rProp.replaceStart) +
-                  'component: __RpOrderedHomeRoute' +
-                  routeFileCode.slice(rProp.replaceEnd);
-
-                const wrapperImports = [
-                  `import * as __RpHomeReact from 'react';`,
-                  `import { HomeOrderedWidgetsStack as __RpHomeStack } from '${relStack}';`,
-                ];
-
-                const homeFooter =
-                  `\nexport const __rpLegacyHomeRootComp: (props: any) => any = ${rProp.oldExpr};\n` +
-                  `const __RpOrderedHomeRoute: __RpHomeReact.FC = () => __RpHomeReact.createElement(__RpHomeStack, { renderLegacyHome: () => __RpHomeReact.createElement(__rpLegacyHomeRootComp, null) });\n`;
-
-                const finalHomeRouteCode = insertImportsSafely(patchedRouteCode, wrapperImports) + homeFooter;
-                fs.writeFileSync(homeEntry.filePath, finalHomeRouteCode, 'utf8');
-                console.log('[6/7] Wired HomeOrderedWidgetsStack (Buses FIRST + Dashboard order) in:', homeEntry.filePath);
+          // Bridge dedicated pages imported by routes or located in src/pages/
+          for (const entry of routeImportsMap) {
+            const p = entry.cleanPath;
+            for (const impFile of entry.importedFiles) {
+              if (/^\/(directory|shops|businesses|guide|dalil|stores|places)/i.test(p)) {
+                bridgeTargetFile(impFile, 'src/pages/RahatDirectoryPage', 'RahatDirectoryPage');
+              } else if (/^\/(buses|bus|transport|transportation|galim)/i.test(p)) {
+                bridgeTargetFile(impFile, 'src/pages/RahatBusesPage', 'RahatBusesPage');
+              } else if (/^\/(matches|live-matches|live|broadcast|sports|scores|football)/i.test(p)) {
+                bridgeTargetFile(impFile, 'src/pages/RahatMatchesPage', 'RahatMatchesPage');
+              } else if (/^\/(admin|admin-pro|dashboard|control|panel|cms)/i.test(p)) {
+                // Preserve legacy admin file as .legacy.tsx so AdminDashboard can mount it inside the Legacy tab!
+                const normImp = path.normalize(impFile);
+                if (fs.existsSync(normImp) && !OUR_GENERATED_FILES.has(normImp)) {
+                  const legacyCopyPath = normImp.replace(/\.tsx$/, '.legacy.tsx');
+                  if (!fs.existsSync(legacyCopyPath)) {
+                    fs.copyFileSync(normImp, legacyCopyPath);
+                  }
+                  const relAdmin = toPosixImport(normImp, 'src/pages/AdminDashboard');
+                  const relLegacy = './' + path.basename(legacyCopyPath, '.tsx');
+                  const oldSrc = fs.readFileSync(normImp, 'utf8');
+                  const named = extractNamedExports(oldSrc).filter((n) => n !== 'AdminDashboard');
+                  const wrapperCode =
+                    `import * as React from 'react';\n` +
+                    `import { AdminDashboard } from '${relAdmin}';\n` +
+                    `import * as LegacyMod from '${relLegacy}';\n` +
+                    `const LegacyComp = (LegacyMod as Record<string, any>).default || Object.values(LegacyMod).find((v) => typeof v === 'function') as React.ComponentType<Record<string, unknown>> | undefined;\n` +
+                    `const BridgedAdmin: React.FC<Record<string, unknown>> = (props) => <AdminDashboard {...props} legacyAdminComponent={LegacyComp} />;\n` +
+                    `export { BridgedAdmin as AdminDashboard };\n` +
+                    named.map((n) => `export const ${n} = BridgedAdmin;\n`).join('') +
+                    `export default BridgedAdmin;\n`;
+                  fs.writeFileSync(normImp, wrapperCode, 'utf8');
+                  console.log(`[5/6] Bridged Admin page ${normImp} with preserved legacy tab`);
+                }
               }
             }
           }
 
-          // 7. Mobile Android & iOS Capacitor / WebView Audit & Compatibility Check
-          console.log('[7/7] Auditing Android & iOS mobile app compatibility...');
+          // Also scan src/pages/ for standard page filenames
+          if (fs.existsSync('src/pages')) {
+            for (const fn of fs.readdirSync('src/pages')) {
+              if (!fn.endsWith('.tsx')) continue;
+              const fp = path.join('src/pages', fn);
+              if (/^(Directory|DirectoryPage|Dalil|DalilPage|Shops|ShopsPage)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/pages/RahatDirectoryPage', 'RahatDirectoryPage');
+              } else if (/^(Buses|BusesPage|Bus|BusPage|Transport|TransportPage)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/pages/RahatBusesPage', 'RahatBusesPage');
+              } else if (/^(Matches|MatchesPage|LiveMatches|LiveMatchesPage|Sports|SportsPage|Broadcast|BroadcastPage)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/pages/RahatMatchesPage', 'RahatMatchesPage');
+              }
+            }
+          }
+
+          // Bridge Home Page component (imported by src/routes/index.tsx) with HomeOrderedWidgetsStack (Buses FIRST!)
+          const homeRouteInfo = routeImportsMap.find((r) => r.cleanPath === '/');
+          if (homeRouteInfo) {
+            for (const impFile of homeRouteInfo.importedFiles) {
+              const normHome = path.normalize(impFile);
+              if (!fs.existsSync(normHome) || OUR_GENERATED_FILES.has(normHome)) continue;
+              const homeOrigCode = fs.readFileSync(normHome, 'utf8');
+              if (homeOrigCode.includes('HomeOrderedWidgetsStack')) continue;
+
+              const legacyHomePath = normHome.replace(/\.tsx$/, '.legacy.tsx');
+              fs.writeFileSync(legacyHomePath, homeOrigCode, 'utf8');
+
+              const relStack = toPosixImport(normHome, 'src/components/HomeOrderedWidgetsStack');
+              const relEngine = toPosixImport(normHome, 'src/data/rahatAppearanceEngine');
+              const relLegacyHome = './' + path.basename(legacyHomePath, '.tsx');
+              const namedHome = extractNamedExports(homeOrigCode);
+
+              const homeWrapperCode =
+                `import * as React from 'react';\n` +
+                `import '${relEngine}';\n` +
+                `import { HomeOrderedWidgetsStack } from '${relStack}';\n` +
+                `import * as LegacyHomeMod from '${relLegacyHome}';\n` +
+                `const LegacyHomeComp = (LegacyHomeMod as Record<string, any>).default || Object.values(LegacyHomeMod).find((v) => typeof v === 'function') as React.ComponentType<Record<string, unknown>> | undefined;\n` +
+                `export const UnifiedHomePage: React.FC<Record<string, unknown>> = (props) => (\n` +
+                `  <HomeOrderedWidgetsStack renderLegacyHome={LegacyHomeComp ? () => <LegacyHomeComp {...props} /> : undefined} />\n` +
+                `);\n` +
+                namedHome.map((n) => `export const ${n} = UnifiedHomePage;\n`).join('') +
+                `export default UnifiedHomePage;\n`;
+
+              fs.writeFileSync(normHome, homeWrapperCode, 'utf8');
+              console.log(`[5/6] Wrapped Home component ${normHome} with HomeOrderedWidgetsStack (Buses FIRST!)`);
+            }
+          }
+
+          // Also bridge standalone widget files in src/components/ if present
+          const PROTECTED_COMPONENTS = new Set([
+            'Header.tsx', 'Navbar.tsx', 'Footer.tsx', 'BottomNav.tsx', 'MobileNav.tsx',
+            'Layout.tsx', 'Sidebar.tsx', 'WeatherPrayerBar.tsx', 'BreakingTicker.tsx',
+          ]);
+          if (fs.existsSync('src/components')) {
+            for (const fn of fs.readdirSync('src/components')) {
+              if (!fn.endsWith('.tsx') || PROTECTED_COMPONENTS.has(fn)) continue;
+              const fp = path.join('src/components', fn);
+              if (/^(CategoriesBar|CategoryBar|CategoryNav|CategoriesNav|SectionsNav|SectionsBar|SectionPills|CategoryPills)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/components/SectionsMenuBar', 'SectionsMenuBar');
+              } else if (/^(LiveMatches|LiveMatchesWidget|LiveMatchesSection|MatchesWidget|MatchesSection|MatchesBoard|LiveScores|SportsWidget)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/components/MatchesHomeWidget', 'MatchesHomeWidget', ['MatchesBoard']);
+              } else if (/^(DirectoryWidget|DirectorySection|DirectoryGrid|ShopsGrid|BusinessDirectoryWidget)\.tsx$/i.test(fn)) {
+                bridgeTargetFile(fp, 'src/components/DirectoryLogoGrid', 'DirectoryLogoGrid');
+              }
+            }
+          }
+
+          // 6. Mobile Android & iOS Safe-Area Viewport Check in index.html
           if (fs.existsSync('index.html')) {
             let html = fs.readFileSync('index.html', 'utf8');
             if (html.includes('name="viewport"') && !html.includes('viewport-fit=cover')) {
               html = html.replace(/content="([^"]*)"/, 'content="$1, viewport-fit=cover"');
               fs.writeFileSync('index.html', html, 'utf8');
-              console.log('  Added viewport-fit=cover for iOS notch / Android edge-to-edge safe areas in index.html');
+              console.log('[6/6] Added viewport-fit=cover for Android & iOS safe areas in index.html');
             }
           }
-          for (const capFile of ['capacitor.config.ts', 'capacitor.config.json', 'mobile/capacitor.config.ts', 'mobile/capacitor.config.json']) {
-            if (fs.existsSync(capFile)) {
-              console.log('  Verified Capacitor mobile config:', capFile);
-            }
-          }
-          if (fs.existsSync('codemagic.yaml')) {
-            console.log('  Verified Codemagic iOS/Android CI/CD config: codemagic.yaml');
-          }
-          console.log('=== All 7 Steps Complete ===');
+          console.log('=== TanStack-Start-Safe Wiring Complete ===');
           LINKER_NODE_EOF
 
       - name: Verify Full Web & Mobile Build (npm run build)
