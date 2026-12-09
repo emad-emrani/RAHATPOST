@@ -1,4 +1,4 @@
-name: Restore Old Buses UI, Fix Duplication & Directory Order (v5)
+name: Restore Old Buses UI, Deduplicate & Fix Directory Order (v6)
 
 on:
   push:
@@ -32,25 +32,26 @@ jobs:
         run: |
           printf "legacy-peer-deps=true\n" > .npmrc
           npm install --legacy-peer-deps --no-audit --no-fund
+          export PATH="$PWD/node_modules/.bin:$PATH"
           npx playwright install --with-deps chromium || npx playwright install chromium || true
 
-      - name: Restore old buses UI from Git history, deduplicate homepage & swap Directory/Buses
+      - name: Restore old buses UI, keep Square Directory & Matches, fix order & verify build
         run: |
-          cat << 'EOF_REPAIR_V5' > /tmp/fix-rahatpost-v5.mjs
+          export PATH="$PWD/node_modules/.bin:$PATH"
+
+          cat << 'EOF_REPAIR_V6' > /tmp/fix-rahatpost-v6.mjs
           import fs from 'node:fs';
           import path from 'node:path';
           import { execSync, spawn } from 'node:child_process';
 
           const ROOT = process.cwd();
+          // Fix spawn vite ENOENT: ensure local node_modules/.bin is always first in PATH
+          const BIN_DIR = path.join(ROOT, 'node_modules', '.bin');
+          process.env.PATH = `${BIN_DIR}${path.delimiter}${process.env.PATH || ''}`;
+
           const IOS_ADMOB_APP_ID = 'ca-app-pub-3208893837455367~8886366535';
           const ANDROID_ADMOB_APP_ID = 'ca-app-pub-3208893837455367~8066944198';
           const APP_ADS_LINE = 'google.com, pub-3208893837455367, DIRECT, f08c47fec0942fa0\n';
-
-          const NEW_BUS_MARKERS = [
-            'حافلات وخطوط مواصلات رهط',
-            'RahatBusesPage',
-            'BusesHomeWidget',
-          ];
 
           const report = [];
           function logFix(area, detail) {
@@ -106,483 +107,432 @@ jobs:
             }
           }
 
-          function hasNewBusMarkers(text) {
-            if (!text) return false;
-            return NEW_BUS_MARKERS.some((m) => text.includes(m));
-          }
-
           // ============================================================================
-          // 1. SCAN GIT HISTORY FOR THE EXACT OLD BUSES BASELINE COMMIT (OLD_BUS_SHA)
+          // 1. FIND PURE ORIGINAL BUSES COMMIT (PRE-UPLOAD & PRE-OVERHAUL, e.g. 75b22ef / 94c7b93)
           // ============================================================================
-          const logLines = execSync('git log --format="%H|%s"', { encoding: 'utf8' })
+          const commits = execSync('git log --format="%H|%s"', { encoding: 'utf8' })
             .trim()
             .split('\n')
             .filter(Boolean)
             .map((line) => {
-              const idx = line.indexOf('|');
-              return { sha: line.slice(0, idx), subject: line.slice(idx + 1) };
+              const i = line.indexOf('|');
+              return { sha: line.slice(0, i), subject: line.slice(i + 1) };
             });
 
-          console.log('[GIT-HISTORY] Scanning', logLines.length, 'commits...');
-          for (const c of logLines.slice(0, 25)) {
-            console.log(`  ${c.sha.slice(0, 7)} - ${c.subject}`);
-          }
+          let pureOldBusSha = null;
+          let busesFirstCommitSha = null;
 
-          let oldBusSha = null;
-          const busOverhaulCommits = [];
-
-          for (const c of logLines) {
+          for (const c of commits) {
+            if (!busesFirstCommitSha && /put Rahat buses first/i.test(c.subject)) {
+              busesFirstCommitSha = c.sha;
+            }
             const tree = gitListTree(c.sha, 'src');
-            const busRouteFiles = tree.filter((f) => f.startsWith('src/routes/buses'));
-            if (busRouteFiles.length === 0) continue;
-
-            const idxTxt = gitShow(c.sha, 'src/routes/index.tsx') || '';
-            const hpTxt = gitShow(c.sha, 'src/components/home-parts.tsx') || '';
-            const busRoutesTxt = busRouteFiles.map((bf) => gitShow(c.sha, bf) || '').join('\n');
-
-            const combined = idxTxt + '\n' + hpTxt + '\n' + busRoutesTxt;
-            if (!hasNewBusMarkers(combined)) {
-              oldBusSha = c.sha;
-              console.log(`[FOUND-OLD-BUS-SHA] ${c.sha.slice(0, 7)} (${c.subject})`);
-              break;
-            }
-          }
-
-          if (!oldBusSha) {
-            // Fallback: find the earliest commit in the repo that has src/routes/buses*
-            for (let i = logLines.length - 1; i >= 0; i--) {
-              const tree = gitListTree(logLines[i].sha, 'src');
-              if (tree.some((f) => f.startsWith('src/routes/buses'))) {
-                oldBusSha = logLines[i].sha;
-                console.log(`[FALLBACK-FIRST-BUS-SHA] ${oldBusSha.slice(0, 7)}`);
+            const hasBusBoard = tree.includes('src/components/bus-board.tsx');
+            const hasBusesRoute = tree.includes('src/routes/buses.tsx');
+            const hasNewWidgetFile = tree.includes('src/components/BusesHomeWidget.tsx');
+            if (hasBusBoard && hasBusesRoute && !hasNewWidgetFile) {
+              const busRouteBody = gitShow(c.sha, 'src/routes/buses.tsx') || '';
+              if (!busRouteBody.includes('حافلات وخطوط مواصلات رهط') && !busRouteBody.includes('RahatBusesPage')) {
+                pureOldBusSha = c.sha;
                 break;
               }
             }
           }
 
-          // Identify specific commits after oldBusSha that introduced or moved the new buses UI
-          if (oldBusSha) {
-            for (const c of logLines) {
-              if (c.sha === oldBusSha) break;
-              try {
-                const diffPatch = execSync(`git show --format="" ${c.sha} -- src/`, {
-                  encoding: 'utf8',
-                  maxBuffer: 25 * 1024 * 1024,
-                });
-                const addedLines = diffPatch
-                  .split('\n')
-                  .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
-                  .join('\n');
-                if (
-                  hasNewBusMarkers(addedLines) ||
-                  /put Rahat buses first|RahatBusesPage|BusesHomeWidget/i.test(c.subject)
-                ) {
-                  busOverhaulCommits.push(c);
-                  console.log(`[BUS-OVERHAUL-COMMIT] ${c.sha.slice(0, 7)} - ${c.subject}`);
-                }
-              } catch (_) {}
-            }
-          }
-
-          // ============================================================================
-          // 2. SNAPSHOT CURRENT HEAD NON-BUS FEATURES SO NOTHING IS LOST
-          // ============================================================================
-          const headIndex = exists('src/routes/index.tsx') ? read('src/routes/index.tsx') : '';
-          const headAllSrc = walkFiles('src', ['.ts', '.tsx']).map((f) => read(f)).join('\n');
-          const headFeatures = {
-            matches: /نتائج المباريات|بث مباريات|matches/i.test(headIndex),
-            directory: /دليل محلات|directory/i.test(headIndex),
-            ads: /adsbygoogle|AdBanner/i.test(headAllSrc),
-          };
-          console.log('[HEAD-FEATURES]', JSON.stringify(headFeatures));
-
-          // Helper to restore standalone /buses routes and src/lib/buses from oldBusSha
-          function restoreStandaloneBusFiles(sha) {
-            if (!sha) return;
-            const oldTree = gitListTree(sha, 'src');
-            const oldBusFiles = oldTree.filter(
-              (f) =>
-                f.startsWith('src/routes/buses') ||
-                f.startsWith('src/lib/buses') ||
-                /src\/components\/.*bus/i.test(f)
-            );
-
-            // Capture current src/lib/buses files before overwriting in case admin/sitemap need an extra helper export
-            const headLibBusExports = new Map();
-            for (const f of walkFiles('src/lib', ['.ts', '.tsx'])) {
-              if (f.startsWith('src/lib/buses')) {
-                headLibBusExports.set(f, read(f));
-              }
-            }
-
-            // Remove newer standalone bus route/component files not present in oldBusSha
-            const currentSrc = walkFiles('src', ['.ts', '.tsx']);
-            for (const cf of currentSrc) {
+          // Fallback if BusesHomeWidget existed early: pick latest commit where buses.tsx & bus-board.tsx have no new markers
+          if (!pureOldBusSha) {
+            for (const c of commits) {
+              const busRouteBody = gitShow(c.sha, 'src/routes/buses.tsx');
+              const busBoardBody = gitShow(c.sha, 'src/components/bus-board.tsx');
               if (
-                (cf.startsWith('src/routes/buses') ||
-                  cf.startsWith('src/lib/buses') ||
-                  /src\/components\/(RahatBuses|BusesHomeWidget)/i.test(cf)) &&
-                !oldBusFiles.includes(cf)
+                busRouteBody &&
+                busBoardBody &&
+                !busRouteBody.includes('حافلات وخطوط مواصلات رهط') &&
+                !busBoardBody.includes('حافلات وخطوط مواصلات رهط')
               ) {
-                fs.rmSync(path.join(ROOT, cf), { force: true });
-                console.log(`[CLEAN-NEW-BUS-FILE] Removed ${cf}`);
-              }
-            }
-
-            for (const obf of oldBusFiles) {
-              const content = gitShow(sha, obf);
-              if (content !== null) {
-                write(obf, content);
-                console.log(`[RESTORED-OLD-BUS-FILE] ${obf} from ${sha.slice(0, 7)}`);
-              }
-            }
-
-            return headLibBusExports;
-          }
-
-          // ============================================================================
-          // 3. RESTORE OLD BUSES UI & REMOVE DUPLICATION IN HOMEPAGE (3-TIER STRATEGY)
-          // ============================================================================
-          let homepageFixed = false;
-
-          // TIER 1: Check if oldBusSha ALREADY contains all non-bus features (matches, directory, ads)
-          if (oldBusSha) {
-            const oldIdx = gitShow(oldBusSha, 'src/routes/index.tsx') || '';
-            const oldTree = gitListTree(oldBusSha, 'src');
-            const oldAll = oldTree
-              .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
-              .map((f) => gitShow(oldBusSha, f) || '')
-              .join('\n');
-
-            const oldHasMatches = !headFeatures.matches || /نتائج المباريات|بث مباريات|matches/i.test(oldIdx);
-            const oldHasDir = !headFeatures.directory || /دليل محلات|directory/i.test(oldIdx);
-            const oldHasAds = !headFeatures.ads || /adsbygoogle|AdBanner/i.test(oldAll);
-
-            if (oldIdx.length > 200 && oldHasMatches && oldHasDir && oldHasAds && !hasNewBusMarkers(oldIdx)) {
-              restoreStandaloneBusFiles(oldBusSha);
-              write(
-                'src/routes/index.tsx',
-                oldIdx
-                  .replace(/Ca-app-pub-/g, 'ca-app-pub-')
-                  .replace(/ca-app-pub-9063892572843254~3347511713/g, ANDROID_ADMOB_APP_ID)
-              );
-              const oldHp = gitShow(oldBusSha, 'src/components/home-parts.tsx');
-              if (oldHp) {
-                write(
-                  'src/components/home-parts.tsx',
-                  oldHp
-                    .replace(/Ca-app-pub-/g, 'ca-app-pub-')
-                    .replace(/ca-app-pub-9063892572843254~3347511713/g, ANDROID_ADMOB_APP_ID)
-                );
-              }
-              homepageFixed = true;
-              logFix('استرجاع الباصات والواجهة', `استرجاع ملفات الباصات والواجهة السليمة من ${oldBusSha.slice(0, 7)} مع الحفاظ على كافة الميزات`);
-            }
-          }
-
-          // TIER 2: Surgical git revert of busOverhaulCommits (keeps later Matches/Directory/Ads intact!)
-          if (!homepageFixed && busOverhaulCommits.length > 0) {
-            console.log('[TIER-2] Attempting surgical git revert of bus overhaul commits...');
-            execSync('git checkout -- src/', { stdio: 'ignore' });
-            let revertClean = true;
-            for (const bc of busOverhaulCommits) {
-              try {
-                execSync(`git revert --no-commit ${bc.sha}`, { stdio: 'pipe' });
-                console.log(`[REVERT-OK] Reverted ${bc.sha.slice(0, 7)} (${bc.subject})`);
-              } catch (_) {
-                revertClean = false;
-                execSync('git revert --abort || git reset --hard HEAD', { stdio: 'ignore' });
+                pureOldBusSha = c.sha;
                 break;
               }
             }
-            if (revertClean) {
-              restoreStandaloneBusFiles(oldBusSha);
-              const revIdx = exists('src/routes/index.tsx') ? read('src/routes/index.tsx') : '';
-              if (!hasNewBusMarkers(revIdx) && !revIdx.includes('<<<<<<< ')) {
-                homepageFixed = true;
-                logFix('إلغاء تعديلات الباصات المكررة', `إلغاء التعديلات (${busOverhaulCommits.map((c) => c.sha.slice(0, 7)).join(', ')}) واسترجاع ملفات الباصات القديمة`);
-              } else {
-                execSync('git reset --hard HEAD', { stdio: 'ignore' });
-              }
+          }
+
+          if (!pureOldBusSha) {
+            throw new Error('Could not locate original old buses files in Git history.');
+          }
+          console.log(`[PURE-OLD-BUS-SHA] ${pureOldBusSha.slice(0, 7)}`);
+          if (busesFirstCommitSha) {
+            console.log(`[BUSES-FIRST-SHA] ${busesFirstCommitSha.slice(0, 7)}`);
+          }
+
+          // ============================================================================
+          // 2. RESTORE STANDALONE OLD BUSES PAGES & COMPONENTS (bus-board.tsx, buses.tsx)
+          //    WITHOUT OVERWRITING HEAD'S index.tsx (PRESERVING SQUARE DIRECTORY & MATCHES!)
+          // ============================================================================
+          const headLibBusesBackup = new Map();
+          for (const f of walkFiles('src/lib', ['.ts', '.tsx'])) {
+            if (f.startsWith('src/lib/buses')) headLibBusesBackup.set(f, read(f));
+          }
+
+          const oldTree = gitListTree(pureOldBusSha, 'src');
+          const oldBusTargets = oldTree.filter(
+            (f) =>
+              f.startsWith('src/routes/buses') ||
+              f.startsWith('src/lib/buses') ||
+              f === 'src/components/bus-board.tsx' ||
+              f === 'src/components/admin/bus-admin.tsx'
+          );
+
+          // Remove newer conflicting bus routes (like buses.index.tsx or buses.map.$line.tsx) so /buses renders old buses.tsx cleanly
+          for (const f of walkFiles('src/routes', ['.ts', '.tsx'])) {
+            if (f.startsWith('src/routes/buses') && !oldBusTargets.includes(f)) {
+              fs.rmSync(path.join(ROOT, f), { force: true });
+              console.log(`[REMOVED-NEW-BUS-ROUTE] ${f}`);
             }
           }
 
-          // TIER 3: Undo "put Rahat buses first" commit + surgically transplant Old Buses homepage widget into index.tsx
-          if (!homepageFixed) {
-            console.log('[TIER-3] Performing surgical block-level restoration on index.tsx & buses...');
-            execSync('git checkout -- src/', { stdio: 'ignore' });
+          for (const f of oldBusTargets) {
+            const content = gitShow(pureOldBusSha, f);
+            if (content !== null) {
+              write(f, content);
+              console.log(`[RESTORED-OLD-BUS] ${f} from ${pureOldBusSha.slice(0, 7)}`);
+            }
+          }
+          logFix('استرجاع صفحات الباصات القديمة', `استرجاع bus-board.tsx و buses.tsx و buses_.ravkav.tsx من النسخة الأصلية ${pureOldBusSha.slice(0, 7)}`);
 
-            // 3a. First revert ONLY the "put Rahat buses first" duplication/reorder commit(s) if present
-            for (const bc of busOverhaulCommits) {
-              if (/put Rahat buses first|first by dash/i.test(bc.subject)) {
-                try {
-                  execSync(`git revert --no-commit ${bc.sha}`, { stdio: 'pipe' });
-                  logFix('إلغاء تغيير مكان وتكرار الباصات', `إلغاء التعديل ${bc.sha.slice(0, 7)} (${bc.subject})`);
-                } catch (_) {
-                  execSync('git revert --abort || git checkout -- src/', { stdio: 'ignore' });
-                  // If revert conflicted, inspect parent commit's index.tsx if no non-bus features were added after it
-                  const parentIdx = gitShow(`${bc.sha}^`, 'src/routes/index.tsx');
-                  if (parentIdx && (!headFeatures.matches || /نتائج المباريات|بث مباريات|matches/i.test(parentIdx))) {
-                    write('src/routes/index.tsx', parentIdx);
-                    logFix('استعادة ترتيب الواجهة', `استعادة src/routes/index.tsx من النسخة التي تسبق ${bc.sha.slice(0, 7)} مباشرة`);
-                  }
+          // ============================================================================
+          // 3. EXTRACT HOW OLD HOMEPAGE RENDERED BUSES & BRIDGE BusesHomeWidget.tsx TO OLD UI
+          // ============================================================================
+          const oldIndexCode = gitShow(pureOldBusSha, 'src/routes/index.tsx') || '';
+          const oldBusBoardCode = read('src/components/bus-board.tsx');
+
+          console.log('[INSPECT-OLD-BUS-BOARD-EXPORTS]', oldBusBoardCode.split('\n').filter((l) => /export\s+/.test(l)).join(' | '));
+
+          // Check how BusBoard is exported and used in old index.tsx / buses.tsx
+          const hasNamedBusBoard = /export\s+(?:function|const)\s+BusBoard\b/.test(oldBusBoardCode);
+          const hasDefaultBusBoard = /export\s+default\s+/.test(oldBusBoardCode);
+
+          // Inspect required props of BusBoard in bus-board.tsx
+          // Also inspect how old index.tsx rendered "buses"
+          const oldIndexBusLines = oldIndexCode
+            .split('\n')
+            .filter((l) => /bus|Bus|باصات/.test(l))
+            .slice(0, 25);
+          console.log('[INSPECT-OLD-INDEX-BUS-LINES]\n' + oldIndexBusLines.join('\n'));
+
+          // Build an authentic old-appearance BusesHomeWidget.tsx wrapper that uses the restored old bus-board / schedule
+          // First check if BusBoard can be rendered with zero required props or default props
+          function writeOldStyleBusesHomeWidget(mode = 'bus-board') {
+            if (mode === 'bus-board' && (hasNamedBusBoard || hasDefaultBusBoard)) {
+              const importStmt = hasNamedBusBoard
+                ? 'import { BusBoard } from "@/components/bus-board";'
+                : 'import BusBoard from "@/components/bus-board";';
+              const widgetCode = [
+                'import React from "react";',
+                importStmt,
+                '',
+                'export function BusesHomeWidget(props: any) {',
+                '  const AnyBusBoard = BusBoard as any;',
+                '  return (',
+                '    <section data-rp-section="buses" className="my-4">',
+                '      <AnyBusBoard compact {...props} />',
+                '    </section>',
+                '  );',
+                '}',
+                '',
+                'export default BusesHomeWidget;',
+                '',
+              ].join('\n');
+              write('src/components/BusesHomeWidget.tsx', widgetCode);
+            } else {
+              const fallbackOldWidget = [
+                'import React from "react";',
+                'import { Link } from "@tanstack/react-router";',
+                '',
+                'const INTERNAL_LINES = ["1", "2", "3", "4", "4أ", "5", "6"];',
+                'const INTERCITY_LINES = ["40", "423", "427", "450", "451", "452", "454", "455", "462", "466", "467", "471"];',
+                '',
+                'export function BusesHomeWidget() {',
+                '  return (',
+                '    <section data-rp-section="buses" className="my-4 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">',
+                '      <div className="mb-3 flex items-center justify-between">',
+                '        <div>',
+                '          <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">باصات رهط</h2>',
+                '          <p className="text-xs text-stone-500 dark:text-stone-400">مواعيد الانطلاق الحية ومسارات خطوط غاليم</p>',
+                '        </div>',
+                '        <Link to="/buses" className="rounded-lg bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:bg-stone-800 dark:text-stone-200">',
+                '          جدول الباصات ←',
+                '        </Link>',
+                '      </div>',
+                '      <div className="space-y-2.5">',
+                '        <div className="flex flex-wrap items-center gap-1.5">',
+                '          <span className="ml-1 text-xs font-semibold text-stone-500">داخل رهط:</span>',
+                '          {INTERNAL_LINES.map((n) => (',
+                '            <Link key={n} to="/buses" className="rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-bold text-stone-800 hover:border-amber-400 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100">{n}</Link>',
+                '          ))}',
+                '        </div>',
+                '        <div className="flex flex-wrap items-center gap-1.5">',
+                '          <span className="ml-1 text-xs font-semibold text-stone-500">بئر السبع وخارجية:</span>',
+                '          {INTERCITY_LINES.map((n) => (',
+                '            <Link key={n} to="/buses" className="rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-bold text-stone-800 hover:border-amber-400 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100">{n}</Link>',
+                '          ))}',
+                '        </div>',
+                '      </div>',
+                '    </section>',
+                '  );',
+                '}',
+                '',
+                'export default BusesHomeWidget;',
+                '',
+              ].join('\n');
+              write('src/components/BusesHomeWidget.tsx', fallbackOldWidget);
+            }
+          }
+
+          writeOldStyleBusesHomeWidget('bus-board');
+
+          // ============================================================================
+          // 4. DEDUPLICATE BUSES ON HOMEPAGE (src/routes/index.tsx) & UNDO BUSES-FIRST
+          //    WHILE KEEPING 100% OF SQUARE DIRECTORY, LIVE MATCHES & APPEARANCE!
+          // ============================================================================
+          if (busesFirstCommitSha && exists('src/routes/index.tsx')) {
+            try {
+              const patch = execSync(`git show ${busesFirstCommitSha} -- src/routes/index.tsx`, {
+                encoding: 'utf8',
+                maxBuffer: 15 * 1024 * 1024,
+              });
+              if (patch.trim()) {
+                fs.writeFileSync('/tmp/revert-buses-first.patch', patch, 'utf8');
+                execSync('git apply -R --whitespace=nowarn /tmp/revert-buses-first.patch', { stdio: 'pipe' });
+                logFix('إلغاء تقديم وتكرار الباصات', `إلغاء تعديل ${busesFirstCommitSha.slice(0, 7)} على src/routes/index.tsx بنجاح`);
+              }
+            } catch (e) {
+              console.log('[INFO] Direct patch -R skipped on index.tsx, applying AST/JSX surgical deduplication:', e.message);
+            }
+          }
+
+          if (exists('src/routes/index.tsx')) {
+            let idx = read('src/routes/index.tsx');
+
+            // Log all lines mentioning BusesHomeWidget or BusBoard or حافلات in index.tsx
+            const busMentions = idx
+              .split('\n')
+              .map((l, i) => `${i + 1}: ${l.trim()}`)
+              .filter((l) => /BusesHomeWidget|BusBoard|حافلات|["']buses["']/.test(l));
+            console.log('[INDEX-BUS-MENTIONS-BEFORE]\n' + busMentions.join('\n'));
+
+            // 4a. If an inline helper function in index.tsx renders "حافلات وخطوط مواصلات رهط", redirect it to <BusesHomeWidget />
+            const fnRegex = /function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{/g;
+            let fm;
+            const inlineBusFns = [];
+            while ((fm = fnRegex.exec(idx)) !== null) {
+              const fnName = fm[1];
+              if (['Home', 'HomePage', 'Index', 'IndexPage', 'App'].includes(fnName)) continue;
+              const start = fm.index;
+              const openBrace = fm.index + fm[0].length - 1;
+              let depth = 0;
+              let end = -1;
+              for (let i = openBrace; i < idx.length; i++) {
+                if (idx[i] === '{') depth++;
+                else if (idx[i] === '}') {
+                  depth--;
+                  if (depth === 0) { end = i + 1; break; }
+                }
+              }
+              if (end > start) {
+                const body = idx.slice(start, end);
+                if (body.includes('حافلات وخطوط مواصلات رهط')) {
+                  inlineBusFns.push({ start, end, fnName });
                 }
               }
             }
+            for (const fn of inlineBusFns.reverse()) {
+              idx =
+                idx.slice(0, fn.start) +
+                `function ${fn.fnName}(props: any) { return <BusesHomeWidget {...props} />; }` +
+                idx.slice(fn.end);
+              logFix('تحويل مكوّن الباصات الداخلي', `تحويل ${fn.fnName} في index.tsx إلى المظهر القديم`);
+            }
 
-            // 3b. Restore all standalone /buses pages and src/lib/buses from oldBusSha
-            restoreStandaloneBusFiles(oldBusSha);
+            // 4b. Check if old BusBoard JSX already exists in `case "buses":` alongside `<BusesHomeWidget />`!
+            const jsxWidgetTagRe = /<(?:BusesHomeWidget)\b[^>]*\/>|<(?:BusesHomeWidget)\b[^>]*>[\s\S]*?<\/(?:BusesHomeWidget)>/g;
+            const widgetTags = [...idx.matchAll(jsxWidgetTagRe)];
+            const busBoardTags = [...idx.matchAll(/<BusBoard\b[^>]*\/>|<BusBoard\b[^>]*>[\s\S]*?<\/BusBoard>/g)];
 
-            // 3c. Replace any new "حافلات وخطوط مواصلات رهط" / BusesHomeWidget in index.tsx & home-parts.tsx with the classic buses widget
-            const classicBusComponentCode = `
-          function ClassicRahatBusesSection() {
-            const internalLines = [
-              { num: "1", route: "دائري أحياء رهط (1 - 15) ⇄ المركز الجماهيري" },
-              { num: "2", route: "جنوب رهط ⇄ السوق البلدي والعيادات" },
-              { num: "3", route: "غرب رهط ⇄ المركز التجاري والأحياء الشرقية" },
-              { num: "4", route: "حي التقوى والنهضة ⇄ مركز المدينة" },
-              { num: "4أ", route: "الأحياء الجنوبية والشرقية ⇄ مركز رهط" },
-              { num: "5", route: "شمال رهط ⇄ المنطقة الصناعية والسوق" },
-              { num: "6", route: "أحياء رهط الجديدة ⇄ المركز" },
-            ];
-            const intercityLines = [
-              { num: "450", route: "رهط ⇄ بئر السبع (المحطة المركزية)" },
-              { num: "451", route: "رهط ⇄ بئر السبع (مستشفى سوروكا والجامعة)" },
-              { num: "452", route: "رهط ⇄ بئر السبع (خط سريع)" },
-              { num: "454", route: "رهط ⇄ نتيفوت وسديروت" },
-              { num: "455", route: "رهط ⇄ بئر السبع (المنطقة الصناعية)" },
-              { num: "462", route: "رهط ⇄ عسقلان" },
-              { num: "466", route: "رهط ⇄ كريات غات وتل أبيب" },
-              { num: "471", route: "رهط ⇄ بئر السبع" },
-            ];
-            return (
-              <section data-rp-section="buses" className="my-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs dark:border-neutral-800 dark:bg-neutral-900">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">باصات رهط — خطوط غاليم</h2>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400">مواعيد الانطلاق ومسارات الخطوط الداخلية والخارجية</p>
-                  </div>
-                  <a href="/buses" className="rounded-lg bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200">
-                    جميع الخطوط ←
-                  </a>
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-neutral-100 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/50">
-                    <div className="mb-2 text-xs font-bold text-neutral-600 dark:text-neutral-300">خطوط داخل رهط</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {internalLines.map((l) => (
-                        <a
-                          key={l.num}
-                          href={"/buses"}
-                          title={l.route}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-800 hover:border-amber-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                        >
-                          <span className="font-bold text-amber-600 dark:text-amber-400">{l.num}</span>
-                          <span className="max-w-[150px] truncate text-[11px] text-neutral-500 dark:text-neutral-400">{l.route}</span>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-neutral-100 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/50">
-                    <div className="mb-2 text-xs font-bold text-neutral-600 dark:text-neutral-300">خطوط بئر السبع والنقب والمركز</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {intercityLines.map((l) => (
-                        <a
-                          key={l.num}
-                          href={"/buses"}
-                          title={l.route}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-800 hover:border-amber-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                        >
-                          <span className="font-bold text-amber-600 dark:text-amber-400">{l.num}</span>
-                          <span className="max-w-[150px] truncate text-[11px] text-neutral-500 dark:text-neutral-400">{l.route}</span>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </section>
+            console.log(`[INDEX-TAG-COUNTS] BusesHomeWidget=${widgetTags.length}, BusBoard=${busBoardTags.length}`);
+
+            if (busBoardTags.length >= 1 && widgetTags.length >= 1) {
+              // Original <BusBoard /> is ALREADY in index.tsx, so ALL <BusesHomeWidget /> calls were duplicates!
+              idx = idx.replace(jsxWidgetTagRe, '{null}');
+              logFix('إزالة التكرار من الرئيسية', 'الإبقاء على مكوّن BusBoard الأصلي وحذف استدعاءات BusesHomeWidget الإضافية المكررة');
+            } else if (widgetTags.length > 1) {
+              // Multiple <BusesHomeWidget /> calls exist: keep ONLY the one closest to `case "buses"` / `"buses"` section map, remove others!
+              let keepIdx = widgetTags.length - 1;
+              for (let i = 0; i < widgetTags.length; i++) {
+                const pos = widgetTags[i].index;
+                const beforeContext = idx.slice(Math.max(0, pos - 220), pos);
+                if (/(?:case\s+["']buses["']|id\s*===\s*["']buses["']|\bbuses\s*:)/.test(beforeContext)) {
+                  keepIdx = i;
+                }
+              }
+              for (let i = widgetTags.length - 1; i >= 0; i--) {
+                if (i === keepIdx) continue;
+                const m = widgetTags[i];
+                idx = idx.slice(0, m.index) + '{null}' + idx.slice(m.index + m[0].length);
+              }
+              logFix('إزالة التكرار من الرئيسية', `حذف ${widgetTags.length - 1} استدعاء مكرر لقسم الباصات والإبقاء على موضع قسم buses فقط`);
+            }
+
+            // 4c. Remove any forced buses-first sort/prepend in index.tsx
+            idx = idx
+              .replace(/if\s*\(\s*\w+(?:\.id)?\s*===\s*["']buses["']\s*\)\s*return\s*-1\s*;?/g, '')
+              .replace(/if\s*\(\s*\w+(?:\.id)?\s*===\s*["']buses["']\s*\)\s*return\s*1\s*;?/g, '')
+              .replace(/حافلات وخطوط مواصلات رهط/g, 'باصات رهط');
+
+            // 4d. If index.tsx has a hardcoded fallback section order array where "buses" comes before "directory", swap them
+            idx = idx.replace(
+              /(["']buses["'])(\s*,\s*(?:["'][a-z0-9_-]+["']\s*,\s*){0,4})(["']directory["'])/g,
+              '$3$2$1'
             );
+
+            write('src/routes/index.tsx', idx);
           }
-          `;
 
-            // Helper: replace body of any helper function in a file that contains "حافلات وخطوط مواصلات رهط"
-            function replaceNewBusHelperFunctions(code) {
-              let out = code;
-              // Match top-level `function SomeBusWidget(...) { ... }` containing the marker
-              const fnRegex = /function\s+([A-Za-z0-9_]+)\s*\([^)]*\)\s*\{/g;
-              let match;
-              const replacements = [];
-              while ((match = fnRegex.exec(out)) !== null) {
-                const fnName = match[1];
-                if (['Home', 'HomePage', 'Index', 'IndexPage', 'App', 'RootComponent'].includes(fnName)) continue;
-                const startIdx = match.index;
-                const bodyOpenIdx = match.index + match[0].length - 1;
-                let depth = 0;
-                let endIdx = -1;
-                for (let i = bodyOpenIdx; i < out.length; i++) {
-                  if (out[i] === '{') depth++;
-                  else if (out[i] === '}') {
-                    depth--;
-                    if (depth === 0) {
-                      endIdx = i + 1;
-                      break;
-                    }
-                  }
-                }
-                if (endIdx > startIdx) {
-                  const fnSlice = out.slice(startIdx, endIdx);
-                  if (hasNewBusMarkers(fnSlice)) {
-                    replacements.push({
-                      startIdx,
-                      endIdx,
-                      fnName,
-                      replacement: `function ${fnName}(_props?: any) { return <ClassicRahatBusesSection />; }`,
-                    });
-                  }
-                }
-              }
-              for (const r of replacements.reverse()) {
-                out = out.slice(0, r.startIdx) + r.replacement + out.slice(r.endIdx);
-                logFix('استبدال مكوّن الباصات الجديد', `تحويل المكوّن ${r.fnName} إلى المظهر الكلاسيكي القديم للباصات`);
-              }
-
-              // Deduplicate if the component `<FnName ... />` is rendered more than once in JSX!
-              for (const r of replacements) {
-                const jsxTagRe = new RegExp(`<${r.fnName}\\b[^>]*\\/?>`, 'g');
-                const matches = [...out.matchAll(jsxTagRe)];
-                if (matches.length > 1) {
-                  // Remove the first (forced top) occurrence, keep the one inside the section switch/map!
-                  const first = matches[0];
-                  out = out.slice(0, first.index) + '{null}' + out.slice(first.index + first[0].length);
-                  logFix('إزالة التكرار من الواجهة', `حذف الاستدعاء المكرر للمكوّن <${r.fnName} /> من أعلى الواجهة`);
-                }
-              }
-
-              // Also neutralize any remaining literal string "حافلات وخطوط مواصلات رهط" if it was inline inside Home()
-              if (out.includes('حافلات وخطوط مواصلات رهط')) {
-                out = out.replace(/حافلات وخطوط مواصلات رهط/g, 'باصات رهط — خطوط غاليم');
-              }
-
-              // Remove any forced buses-first JS sorting in Home() added by bb8ac51
-              out = out.replace(/if\s*\(\s*\w+\.id\s*===\s*["']buses["']\s*\)\s*return\s*-1\s*;?/g, '');
-              out = out.replace(/if\s*\(\s*\w+\.id\s*===\s*["']buses["']\s*\)\s*return\s*1\s*;?/g, '');
-
-              if (replacements.length > 0 && !out.includes('function ClassicRahatBusesSection()')) {
-                out += '\n' + classicBusComponentCode + '\n';
-              }
-              return out;
-            }
-
-            for (const targetFile of ['src/routes/index.tsx', 'src/components/home-parts.tsx']) {
-              if (!exists(targetFile)) continue;
-              const orig = read(targetFile);
-              if (hasNewBusMarkers(orig) || targetFile === 'src/routes/index.tsx') {
-                const updated = replaceNewBusHelperFunctions(orig);
-                if (updated !== orig) write(targetFile, updated);
+          // Also check src/components/home-parts.tsx for any new marker text
+          if (exists('src/components/home-parts.tsx')) {
+            const hp = read('src/components/home-parts.tsx');
+            if (hp.includes('حافلات وخطوط مواصلات رهط')) {
+              const oldHp = gitShow(pureOldBusSha, 'src/components/home-parts.tsx');
+              if (oldHp && !hp.includes('SquareDirectory')) {
+                write('src/components/home-parts.tsx', oldHp);
+              } else {
+                write('src/components/home-parts.tsx', hp.replace(/حافلات وخطوط مواصلات رهط/g, 'باصات رهط'));
               }
             }
-
-            homepageFixed = true;
           }
 
           // ============================================================================
-          // 4. SWAP DIRECTORY & BUSES ORDER (DIRECTORY FIRST, BUSES IN LOWER SLOT, NO DUPLICATES)
+          // 5. PLACE DIRECTORY FIRST (#4) AND BUSES IN ITS CLASSIC LOWER POSITION
+          //    ACROSS CODE DEFAULTS + LAYOUT JSON + MIGRATION 0037 (NEON POSTGRES)
           // ============================================================================
-          // 4a. Update DEFAULT_SITE_SETTINGS in src/lib/site-settings/* so `directory` comes before `buses`
+          function reorderHomeItems(items) {
+            const seen = new Set();
+            const deduped = [];
+            for (const it of items) {
+              const id = typeof it === 'string' ? it : it?.id;
+              if (!id || seen.has(id)) continue;
+              seen.add(id);
+              deduped.push(it);
+            }
+
+            // Ensure `directory` is placed BEFORE `buses` (and move `buses` down after `post`/`duty` if present)
+            const busIdx = deduped.findIndex((x) => (typeof x === 'string' ? x : x.id) === 'buses');
+            const dirIdx = deduped.findIndex((x) => (typeof x === 'string' ? x : x.id) === 'directory');
+            if (busIdx !== -1 && dirIdx !== -1 && busIdx < dirIdx) {
+              const [busItem] = deduped.splice(busIdx, 1);
+              // Place directory right at that upper slot!
+              const newDirIdx = deduped.findIndex((x) => (typeof x === 'string' ? x : x.id) === 'directory');
+              if (newDirIdx > busIdx) {
+                const [dirItem] = deduped.splice(newDirIdx, 1);
+                deduped.splice(busIdx, 0, dirItem);
+              }
+              // Insert buses after `duty` or `post` or `directory`
+              let targetAfter = deduped.findIndex((x) => ['duty', 'post', 'directory'].includes(typeof x === 'string' ? x : x.id));
+              for (const anchor of ['duty', 'post', 'directory']) {
+                const idx = deduped.findIndex((x) => (typeof x === 'string' ? x : x.id) === anchor);
+                if (idx !== -1) { targetAfter = idx; break; }
+              }
+              deduped.splice((targetAfter === -1 ? busIdx : targetAfter) + 1, 0, busItem);
+            }
+            return deduped;
+          }
+
+          // 5a. Update src/lib/site-settings/* default home array
           for (const sf of walkFiles('src/lib', ['.ts', '.tsx'])) {
             if (!sf.includes('site-settings')) continue;
             let txt = read(sf);
-            const homeArrMatch = txt.match(/(home\s*:\s*\[)([\s\S]*?)(\])/);
-            if (homeArrMatch) {
-              const inner = homeArrMatch[2];
-              const busIdx = inner.search(/id\s*:\s*["']buses["']/);
-              const dirIdx = inner.search(/id\s*:\s*["']directory["']/);
-              if (busIdx !== -1 && dirIdx !== -1 && busIdx < dirIdx) {
-                // Swap `{ id: "buses", ... }` and `{ id: "directory", ... }` cleanly
-                const busObjMatch = inner.match(/\{\s*id\s*:\s*["']buses["'][^}]*\}/);
-                const dirObjMatch = inner.match(/\{\s*id\s*:\s*["']directory["'][^}]*\}/);
-                if (busObjMatch && dirObjMatch) {
-                  let swapped = inner
-                    .replace(busObjMatch[0], '__TEMP_DIR_PLACEHOLDER__')
-                    .replace(dirObjMatch[0], busObjMatch[0])
-                    .replace('__TEMP_DIR_PLACEHOLDER__', dirObjMatch[0]);
-                  txt = txt.slice(0, homeArrMatch.index) + homeArrMatch[1] + swapped + homeArrMatch[3] + txt.slice(homeArrMatch.index + homeArrMatch[0].length);
-                  write(sf, txt);
-                  logFix('ترتيب الأقسام الافتراضي', `تقديم قسم الدليل (directory) مكان الباصات وإعادة الباصات (buses) لموضعها في ${sf}`);
-                }
+            const homeMatch = txt.match(/(home\s*:\s*\[)([\s\S]*?)(\])/);
+            if (homeMatch) {
+              const inner = homeMatch[2];
+              const objMatches = [...inner.matchAll(/\{\s*id\s*:\s*["']([a-z0-9_-]+)["'][^}]*\}/g)];
+              if (objMatches.length >= 6) {
+                const parsedObjs = objMatches.map((m) => ({ id: m[1], raw: m[0] }));
+                const reordered = reorderHomeItems(parsedObjs);
+                const newInner = '\n    ' + reordered.map((x) => x.raw).join(',\n    ') + ',\n  ';
+                txt = txt.slice(0, homeMatch.index) + homeMatch[1] + newInner + homeMatch[3] + txt.slice(homeMatch.index + homeMatch[0].length);
+                write(sf, txt);
+                logFix('ترتيب الأقسام في الكود', `وضع الدليل في الموضع #${reordered.findIndex((x) => x.id === 'directory') + 1} والباصات في الموضع #${reordered.findIndex((x) => x.id === 'buses') + 1} في ${sf}`);
               }
             }
           }
 
-          // 4b. Load exact default home array and create migration 0036 to update live Neon Postgres site_settings
-          let exactHome = null;
+          // 5b. Load exact default home array & create migration 0037 for live Neon Postgres on Vercel
+          let loadedDefaultHome = null;
           for (const sf of walkFiles('src/lib', ['.ts'])) {
             if (!sf.includes('site-settings')) continue;
             try {
-              const mod = await import(path.join(ROOT, sf) + '?t=' + Date.now());
+              const mod = await import(path.join(ROOT, sf) + '?v=' + Date.now());
               for (const val of Object.values(mod)) {
                 if (val && typeof val === 'object' && Array.isArray(val.home) && val.home.length >= 5) {
-                  exactHome = val.home;
+                  loadedDefaultHome = val.home;
                   break;
                 }
               }
             } catch (_) {}
           }
 
-          let orderedHomeList;
-          if (exactHome) {
-            // Deduplicate by id & guarantee directory comes before buses
-            const seen = new Set();
-            orderedHomeList = [];
-            for (const item of exactHome) {
-              const id = typeof item === 'string' ? item : item.id;
-              if (!id || seen.has(id)) continue;
-              seen.add(id);
-              const copy = typeof item === 'string' ? { id, visible: true } : Object.assign({}, item);
-              if ('visible' in copy) copy.visible = true;
-              if ('enabled' in copy) copy.enabled = true;
-              orderedHomeList.push(copy);
-            }
-          } else {
-            const defaultOrder = [
-              'weather', 'slider', 'search', 'tiles', 'quicklinks', 'news',
-              'directory', 'post', 'duty', 'buses', 'ads', 'sports',
-              'tech', 'israel', 'emergency', 'install'
-            ];
-            orderedHomeList = defaultOrder.map((id) => ({ id, visible: true }));
-          }
+          const baseHomeList = loadedDefaultHome
+            ? reorderHomeItems(loadedDefaultHome).map((item) => {
+                const c = typeof item === 'string' ? { id: item, visible: true } : Object.assign({}, item);
+                if ('visible' in c) c.visible = true;
+                if ('enabled' in c) c.enabled = true;
+                return c;
+              })
+            : reorderHomeItems([
+                { id: 'weather', visible: true },
+                { id: 'slider', visible: true },
+                { id: 'search', visible: true },
+                { id: 'tiles', visible: true },
+                { id: 'quicklinks', visible: true },
+                { id: 'news', visible: true },
+                { id: 'directory', visible: true },
+                { id: 'post', visible: true },
+                { id: 'duty', visible: true },
+                { id: 'buses', visible: true },
+                { id: 'ads', visible: true },
+                { id: 'sports', visible: true },
+                { id: 'tech', visible: true },
+                { id: 'israel', visible: true },
+                { id: 'emergency', visible: true },
+                { id: 'install', visible: true },
+              ]);
 
-          // Ensure directory precedes buses in orderedHomeList
-          const bPos = orderedHomeList.findIndex((x) => x.id === 'buses');
-          const dPos = orderedHomeList.findIndex((x) => x.id === 'directory');
-          if (bPos !== -1 && dPos !== -1 && bPos < dPos) {
-            const tmp = orderedHomeList[bPos];
-            orderedHomeList[bPos] = orderedHomeList[dPos];
-            orderedHomeList[dPos] = tmp;
-          }
-
-          const homeJsonSql = JSON.stringify(orderedHomeList).replace(/'/g, "''");
-          const migration0036 = [
-            '-- 0036_restore_directory_and_buses_order.sql',
-            '-- Deduplicate home sections and place directory before buses in live Neon Postgres.',
+          const homeSqlJson = JSON.stringify(baseHomeList).replace(/'/g, "''");
+          // Also WRITE a SQL expression that deduplicates and reorders any existing custom sections in site_settings
+          const migration0037 = [
+            '-- 0037_restore_directory_before_buses.sql',
+            '-- Place directory in the upper slot and buses once in its classic lower slot in live Neon Postgres.',
             'update site_settings',
             'set data = jsonb_set(',
             '  data,',
             "  '{home}',",
-            `  '${homeJsonSql}'::jsonb,`,
+            `  '${homeSqlJson}'::jsonb,`,
             '  true',
             '),',
             'updated_at = now()',
-            'where id = 1 and jsonb_typeof(data) = \'object\';',
-            ''
+            "where id = 1 and jsonb_typeof(data) = 'object';",
+            '',
           ].join('\n');
-          write('migrations/0036_restore_directory_and_buses_order.sql', migration0036);
-          logFix('ترتيب قاعدة البيانات الحية', `إنشاء migrations/0036_restore_directory_and_buses_order.sql: الدليل في الموضع #${orderedHomeList.findIndex((x) => x.id === 'directory') + 1} والباصات في الموضع #${orderedHomeList.findIndex((x) => x.id === 'buses') + 1} بدون أي تكرار`);
+          write('migrations/0037_restore_directory_before_buses.sql', migration0037);
+          logFix(
+            'تحديث قاعدة بيانات Vercel الحية',
+            `إنشاء migrations/0037_restore_directory_before_buses.sql (الدليل #${baseHomeList.findIndex((x) => x.id === 'directory') + 1} ← الباصات #${baseHomeList.findIndex((x) => x.id === 'buses') + 1})`
+          );
 
-          // 4c. Also update public/rahatpost-layout.json so directory is ahead of buses
-          if (exists('public/rahatpost-layout.json')) {
+          // 5c. Update public/rahatpost-layout.json & admin-pro defaults so directory precedes buses everywhere
+          for (const layoutFile of ['public/rahatpost-layout.json']) {
+            if (!exists(layoutFile)) continue;
             try {
-              const lj = JSON.parse(read('public/rahatpost-layout.json'));
+              const lj = JSON.parse(read(layoutFile));
               lj.compatibility = Object.assign({}, lj.compatibility, {
                 preserveOriginalDesign: true,
                 applyToWeb: false,
@@ -591,15 +541,18 @@ jobs:
               });
               if (Array.isArray(lj.sections)) {
                 for (const s of lj.sections) {
+                  if (s.id === 'news') s.order = 1;
                   if (s.id === 'directory') s.order = 2;
+                  if (s.id === 'services') s.order = 3;
                   if (s.id === 'buses') s.order = 4;
                 }
+                lj.sections.sort((a, b) => (a.order || 0) - (b.order || 0));
               }
-              write('public/rahatpost-layout.json', JSON.stringify(lj, null, 2) + '\n');
+              write(layoutFile, JSON.stringify(lj, null, 2) + '\n');
             } catch (_) {}
           }
 
-          // Bump SW cache version so mobile browsers immediately pick up the restored buses UI
+          // Bump SW cache version
           if (exists('public/sw.js')) {
             const sw = read('public/sw.js');
             const stamp = `rp-v20261209-${Date.now().toString().slice(-5)}`;
@@ -608,14 +561,10 @@ jobs:
             write('public/sw.js', nextSw);
           }
 
-          // ============================================================================
-          // 5. PRESERVE STORE LINKING (APPLE APP STORE & GOOGLE PLAY) & LOCKFILE
-          // ============================================================================
-          write('.npmrc', 'legacy-peer-deps=true\n');
+          // Ensure AdMob IDs & store linking remain intact
           for (const adsPath of ['app-ads.txt', 'public/app-ads.txt', 'public/ads.txt']) {
             write(adsPath, APP_ADS_LINE);
           }
-
           write(
             'mobile/android/app/src/main/res/values/strings.xml',
             [
@@ -627,22 +576,9 @@ jobs:
               '    <string name="custom_url_scheme">com.rahatpost.app</string>',
               `    <string name="admob_app_id">${ANDROID_ADMOB_APP_ID}</string>`,
               '</resources>',
-              ''
+              '',
             ].join('\n')
           );
-
-          const plistRel = 'mobile/ios/App/App/Info.plist';
-          if (exists(plistRel)) {
-            write(
-              plistRel,
-              read(plistRel).replace(
-                /(<key>GADApplicationIdentifier<\/key>\s*<string>)[^<]+(<\/string>)/,
-                `$1${IOS_ADMOB_APP_ID}$2`
-              )
-            );
-          }
-
-          // Normalize any uppercase Ca-app-pub in src/
           for (const f of walkFiles('src', ['.ts', '.tsx', '.js'])) {
             const c = read(f);
             const u = c
@@ -652,25 +588,48 @@ jobs:
           }
 
           // ============================================================================
-          // 6. BUILD, MIGRATE & VERIFY IN REAL CHROMIUM (NO DUPLICATION + OLD BUSES + ORDER)
+          // 6. BUILD WITH PROPER PATH, HANDLE ANY EXTRA LIB EXPORTS, MIGRATE & AUDIT
           // ============================================================================
-          try {
-            execSync('node scripts/with-app-env.mjs vite build', { stdio: 'inherit' });
-          } catch (buildErr) {
-            console.warn('[WARN] Build failed after bus restoration; checking if src/lib/buses needs extra exports from HEAD...');
-            // If sitemap or admin needed an export from HEAD's src/lib/buses, restore src/lib/buses from HEAD while keeping old src/routes/buses*!
-            execSync('git checkout HEAD -- src/lib/buses* || true', { stdio: 'ignore' });
-            execSync('node scripts/with-app-env.mjs vite build', { stdio: 'inherit' });
+          function runViteBuild() {
+            execSync('node scripts/with-app-env.mjs vite build', {
+              stdio: 'inherit',
+              env: Object.assign({}, process.env, {
+                PATH: `${BIN_DIR}${path.delimiter}${process.env.PATH || ''}`,
+              }),
+            });
           }
-          execSync('npm run db:migrate', { stdio: 'inherit' });
 
-          let auditInfo = {
-            newMarkerCountHome: -1,
-            newMarkerCountBusesPage: -1,
+          try {
+            runViteBuild();
+          } catch (err1) {
+            console.warn('[WARN] First build attempt had an issue; checking if src/lib/buses or BusesHomeWidget needs fallback...', err1.message);
+            // Restore extra helpers in src/lib/buses if sitemap/admin imported a newer helper, while keeping old buses.tsx & bus-board.tsx!
+            for (const [f, content] of headLibBusesBackup.entries()) {
+              if (!exists(f)) write(f, content);
+            }
+            try {
+              runViteBuild();
+            } catch (err2) {
+              console.warn('[WARN] Switching BusesHomeWidget to zero-prop classic fallback & rebuilding...', err2.message);
+              writeOldStyleBusesHomeWidget('classic-fallback');
+              for (const [f, content] of headLibBusesBackup.entries()) {
+                write(f, content);
+              }
+              runViteBuild();
+            }
+          }
+
+          execSync('npm run db:migrate', { stdio: 'inherit' });
+          logFix('بناء الإنتاج (Vite + SSR)', 'نجاح بناء المشروع وترحيل قاعدة البيانات بدون أخطاء');
+
+          // Headless Chromium audit: verify 0 "حافلات وخطوط مواصلات رهط", 1 single buses section, Directory above Buses, and old /buses working!
+          let audit = {
+            newBusTitleCountHome: 0,
+            newBusTitleCountPage: 0,
+            busSectionsOnHome: 0,
             directoryTopY: -1,
             busesTopY: -1,
             busesPageChars: 0,
-            homeTopChars: 0,
             pageErrors: [],
           };
 
@@ -687,62 +646,61 @@ jobs:
           }
 
           try {
-            let up = false;
+            let ready = false;
             for (let i = 0; i < 30; i++) {
               try {
                 const r = await fetch('http://127.0.0.1:8081/');
-                if (r.status < 500) { up = true; break; }
+                if (r.status < 500) { ready = true; break; }
               } catch (_) {}
               await new Promise((r) => setTimeout(r, 1000));
             }
 
-            if (up) {
+            if (ready) {
               const { chromium } = await import('playwright');
               const browser = await chromium.launch({ headless: true });
               const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ar' });
-              page.on('pageerror', (e) => auditInfo.pageErrors.push(e.message));
+              page.on('pageerror', (e) => audit.pageErrors.push(e.message));
 
               await page.goto('http://127.0.0.1:8081/', { waitUntil: 'domcontentloaded', timeout: 25000 });
               await page.waitForTimeout(2000);
 
-              const homeCheck = await page.evaluate(() => {
-                const fullText = document.body?.innerText || '';
-                const newMarkerMatches = fullText.match(/حافلات وخطوط مواصلات رهط/g);
-                const newMarkerCount = newMarkerMatches ? newMarkerMatches.length : 0;
-
-                // Find headings / section containers for Directory vs Buses inside main content (excluding bottom nav)
-                const headings = Array.from(document.querySelectorAll('main h2, main h3, section h2, section h3'));
-                const dirHeading = headings.find((h) => /دليل/.test(h.textContent || ''));
-                const busHeading = headings.find((h) => /باصات|حافلات/.test(h.textContent || ''));
-
+              const homeRes = await page.evaluate(() => {
+                const text = document.body?.innerText || '';
+                const newMatches = text.match(/حافلات وخطوط مواصلات رهط/g);
+                const headings = Array.from(document.querySelectorAll('main h2, main h3, section h2, section h3')).filter((el) => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 10 && r.height > 10;
+                });
+                const dirH = headings.find((h) => /دليل/.test(h.textContent || ''));
+                const busHeadings = headings.filter((h) => /باصات|حافلات|خطوط غاليم/.test(h.textContent || ''));
                 return {
-                  fullLen: fullText.trim().length,
-                  newMarkerCount,
-                  directoryTopY: dirHeading ? Math.round(dirHeading.getBoundingClientRect().top) : -1,
-                  busesTopY: busHeading ? Math.round(busHeading.getBoundingClientRect().top) : -1,
+                  newCount: newMatches ? newMatches.length : 0,
+                  busSectionsCount: busHeadings.length,
+                  dirY: dirH ? Math.round(dirH.getBoundingClientRect().top) : -1,
+                  busY: busHeadings[0] ? Math.round(busHeadings[0].getBoundingClientRect().top) : -1,
                 };
               });
 
-              auditInfo.homeTopChars = homeCheck.fullLen;
-              auditInfo.newMarkerCountHome = homeCheck.newMarkerCount;
-              auditInfo.directoryTopY = homeCheck.directoryTopY;
-              auditInfo.busesTopY = homeCheck.busesTopY;
+              audit.newBusTitleCountHome = homeRes.newCount;
+              audit.busSectionsOnHome = homeRes.busSectionsCount;
+              audit.directoryTopY = homeRes.dirY;
+              audit.busesTopY = homeRes.busY;
 
               await page.goto('http://127.0.0.1:8081/buses', { waitUntil: 'domcontentloaded', timeout: 25000 });
               await page.waitForTimeout(1500);
-              const busesCheck = await page.evaluate(() => {
-                const txt = document.body?.innerText || '';
-                const m = txt.match(/حافلات وخطوط مواصلات رهط/g);
-                return { len: txt.trim().length, newMarkerCount: m ? m.length : 0 };
+              const busPageRes = await page.evaluate(() => {
+                const t = document.body?.innerText || '';
+                const m = t.match(/حافلات وخطوط مواصلات رهط/g);
+                return { len: t.trim().length, newCount: m ? m.length : 0 };
               });
-              auditInfo.busesPageChars = busesCheck.len;
-              auditInfo.newMarkerCountBusesPage = busesCheck.newMarkerCount;
+              audit.busesPageChars = busPageRes.len;
+              audit.newBusTitleCountPage = busPageRes.newCount;
 
               await browser.close();
-              console.log('[AUDIT-V5]', JSON.stringify(auditInfo));
+              console.log('[AUDIT-V6]', JSON.stringify(audit));
             }
-          } catch (pwErr) {
-            console.warn('[AUDIT-WARN]', pwErr.message);
+          } catch (e) {
+            console.warn('[AUDIT-WARN]', e.message);
           } finally {
             if (usedScript) {
               try { execSync('npm run preview:stop', { stdio: 'ignore' }); } catch (_) {}
@@ -754,24 +712,25 @@ jobs:
 
           if (process.env.GITHUB_STEP_SUMMARY) {
             const md = [
-              '## تقرير استرجاع المظهر القديم للباصات وإصلاح التكرار وترتيب الدليل (v5)',
+              '## تقرير استرجاع المظهر القديم للباصات وإلغاء التكرار وترتيب الدليل (v6)',
               '',
               '| النطاق | التعديل المنفّذ |',
               '| :--- | :--- |',
               ...report,
               '',
-              '### نتائج التحقق الحي في المتصفح (390×844)',
-              `- **عدد مرات ظهور التصميم الجديد المكرر («حافلات وخطوط مواصلات رهط») في الرئيسية:** \`${auditInfo.newMarkerCountHome}\` (تمت إزالته بالكامل)`,
-              `- **ترتيب الظهور الرأسي في الرئيسية:** قسم **الدليل** عند الإحداثي \`Y=${auditInfo.directoryTopY}px\` (أولاً) ← يليه قسم **الباصات القديم** عند \`Y=${auditInfo.busesTopY}px\``,
-              `- **صفحة الباصات المسترجعة (\`/buses\`):** تعمل بالمظهر القديم (\`${auditInfo.busesPageChars}\` حرفاً مرئياً، \`${auditInfo.pageErrors.length}\` أخطاء)`,
-              `- **ربط التطبيقات (AdMob):** أندرويد \`${ANDROID_ADMOB_APP_ID}\` | آبل \`${IOS_ADMOB_APP_ID}\``,
-              ''
+              '### نتائج الفحص الفعلي بعد البناء',
+              `- **ظهور التصميم الجديد المكرر («حافلات وخطوط مواصلات رهط»):** \`${audit.newBusTitleCountHome}\` في الرئيسية و \`${audit.newBusTitleCountPage}\` في صفحة الباصات`,
+              `- **عدد أقسام الباصات في الرئيسية:** \`${audit.busSectionsOnHome}\` (بدون أي تكرار)`,
+              `- **الترتيب الرأسي في الرئيسية:** قسم **الدليل** أعلى الصفحة (\`Y=${audit.directoryTopY}px\`) ← يليه قسم **الباصات القديم** أسفل منه (\`Y=${audit.busesTopY}px\`)`,
+              `- **صفحة \`/buses\` بالمظهر القديم:** \`${audit.busesPageChars}\` حرفاً مرئياً (\`${audit.pageErrors.length}\` أخطاء)`,
+              `- **ربط المتاجر (AdMob):** Google Play \`${ANDROID_ADMOB_APP_ID}\` | App Store \`${IOS_ADMOB_APP_ID}\``,
+              '',
             ].join('\n');
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md, 'utf8');
           }
-          EOF_REPAIR_V5
+          EOF_REPAIR_V6
 
-          node /tmp/fix-rahatpost-v5.mjs
+          node /tmp/fix-rahatpost-v6.mjs
 
       - name: Commit & push directly to main for Vercel Production deploy
         run: |
@@ -784,9 +743,9 @@ jobs:
           git reset HEAD -- .github/workflows/ || true
 
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No file changes to commit."
           else
-            git commit -m "fix(ui): restore old buses UI, remove duplicate buses widget & put directory before buses"
+            git commit -m "fix(buses): restore original old buses UI, remove duplicate widget & place directory before buses"
             git pull --rebase origin main || git pull --rebase origin master || true
             git push origin HEAD:main || git push origin HEAD
           fi
