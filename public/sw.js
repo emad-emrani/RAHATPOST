@@ -1,3 +1,4 @@
+// SW cache version: rp-v20261209-09024
 // SW cache version: rp-v20261209-25873
 /* رهط بوست service worker — app shell + static assets only.
  *

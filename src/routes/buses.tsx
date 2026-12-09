@@ -37,8 +37,6 @@ import {
 import type { ArrivalsResult } from "@/lib/buses/types";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { tr, trv } from "@/lib/i18n/core";
-import * as __RpReact from 'react';
-import { RahatBusesPage as __RpTargetPage } from '../pages/RahatBusesPage';
 
 type RawVehicle = {
   ref: string;
@@ -85,7 +83,7 @@ export const Route = createFileRoute("/buses")({
       jsonLd: [breadcrumbLd([{ name: tr("باصات رهط"), path: "/buses" }])],
     }),
   loader: () => ({ now: Date.now() }),
-  component: __rpPreservedLegacyRouteComp,
+  component: BusesPage,
 });
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -1290,5 +1288,3 @@ function BusesPage() {
     </Shell>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = BusesPage;

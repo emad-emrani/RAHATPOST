@@ -37,14 +37,14 @@
       "showOnIos": true
     },
     {
-      "id": "buses",
-      "title": "الباصات",
-      "subtitle": "مواعيد وخطوط المواصلات العامة من وإلى رهط",
-      "badge": "محدّث",
+      "id": "directory",
+      "title": "الدليل",
+      "subtitle": "دليل المحلات، المصالح التجارية، والمهنيين في رهط والنقب",
+      "badge": "شامل",
       "order": 2,
       "visible": true,
-      "layoutStyle": "list",
-      "itemsLimit": 10,
+      "layoutStyle": "grid",
+      "itemsLimit": 12,
       "showOnWeb": true,
       "showOnAndroid": true,
       "showOnIos": true
@@ -63,14 +63,14 @@
       "showOnIos": true
     },
     {
-      "id": "directory",
-      "title": "الدليل",
-      "subtitle": "دليل المحلات، المصالح التجارية، والمهنيين في رهط والنقب",
-      "badge": "شامل",
+      "id": "buses",
+      "title": "الباصات",
+      "subtitle": "مواعيد وخطوط المواصلات العامة من وإلى رهط",
+      "badge": "محدّث",
       "order": 4,
       "visible": true,
-      "layoutStyle": "grid",
-      "itemsLimit": 12,
+      "layoutStyle": "list",
+      "itemsLimit": 10,
       "showOnWeb": true,
       "showOnAndroid": true,
       "showOnIos": true
