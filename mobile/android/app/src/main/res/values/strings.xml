@@ -1,10 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Default (English and other locales); values-ar has the Arabic strings. The brand name stays Arabic. -->
     <string name="app_name">رهط بوست</string>
     <string name="title_activity_main">Rahat Post</string>
     <string name="package_name">com.rahatpost.app</string>
     <string name="custom_url_scheme">com.rahatpost.app</string>
-    <!-- Google Mobile Ads SDK (AdMob) Application ID -->
-    <string name="admob_app_id">ca-app-pub-9063892572843254~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-3208893837455367~8066944198</string>
 </resources>

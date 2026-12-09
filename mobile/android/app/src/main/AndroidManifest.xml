@@ -47,6 +47,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="rahatpost.com" />
+                <data android:scheme="https" android:host="www.rahatpost.com" />
                 <data android:path="/" />
                 <data android:pathPrefix="/news" />
                 <data android:pathPrefix="/ads" />

@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import {
   Activity,
   AlertTriangle,
@@ -8159,7 +8160,7 @@ function GooglePart({ s, set }: SettingsPartProps) {
                     className="field"
                     dir="ltr"
                     value={fullAndroidApp}
-                    placeholder="ca-app-pub-9063892572843254~3347511713"
+                    placeholder="ca-app-pub-3208893837455367~8066944198"
                     onChange={(e) => {
                       const suf = extractAdmobSuffix(e.target.value);
                       if (suf) updateAdmob({ androidApp: suf });

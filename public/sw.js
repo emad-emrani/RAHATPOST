@@ -1,3 +1,4 @@
+// SW cache version: rp-v20261209-25873
 /* رهط بوست service worker — app shell + static assets only.
  *
  * Never cached: auth (/api/), server functions (/_serverFn), admin, login, account and submit

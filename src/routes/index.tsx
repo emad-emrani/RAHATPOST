@@ -46,10 +46,6 @@ import { organizationLd, seo, websiteLd } from "@/lib/seo";
 import { getLang, tr, trv } from "@/lib/i18n/core";
 import { localizeTexts } from "@/lib/i18n/api";
 import { localized, localizedIsrael } from "@/lib/i18n/localize";
-import { MatchesHomeWidget as __RpMatchesHomeWidget } from '../components/MatchesHomeWidget';
-import * as __RpHomeReact from 'react';
-import { SectionsMenuBar as __RpHomeSectionsBar } from '../components/SectionsMenuBar';
-import { DirectoryLogoGrid as __RpFallbackDir } from '../components/DirectoryLogoGrid';
 
 const postGuide = getGuide("post");
 
@@ -94,7 +90,7 @@ export const Route = createFileRoute("/")({
   // New items must show up within a minute or two: short CDN cache, revalidated in the background.
   headers: () => ({ "Cache-Control": HOME_CACHE }),
   staleTime: 60_000,
-  component: __rpOriginalHomeComp,
+  component: Home,
 });
 
 const HOME_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=180";
@@ -3016,7 +3012,7 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
   };
 
   return (
-    <><__RpMatchesHomeWidget isHomeWidget={true} />{false && (<section className="stamp px-3 py-2.5" aria-label={tr("نتائج المباريات المباشرة")}>
+    <section className="stamp px-3 py-2.5" aria-label={tr("نتائج المباريات المباشرة")}>
       {/* Compact Header Row: Title + Compact League Dropdown + Expand/Collapse */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -3165,7 +3161,7 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
           </div>
         </div>
       )}
-    </section>)}</>
+    </section>
   );
 }
 
@@ -3925,5 +3921,3 @@ ${userExtraCss}`}</style>
 }
 
 
-
-export const __rpOriginalHomeComp: (props: any) => any = Home;
