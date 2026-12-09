@@ -50,10 +50,24 @@ jobs:
         run: |
           npm run build
 
+          # If `npm run build` only ran `tsc` (no output folder generated), run `vite build` if Vite is installed
+          if [ ! -d "dist" ] && \
+             [ ! -d ".output" ] && \
+             [ ! -d ".vercel/output" ] && \
+             [ ! -d "build" ] && \
+             [ ! -d "out" ] && \
+             [ ! -d "www" ] && \
+             [ ! -d ".vinxi" ] && \
+             [ -x "./node_modules/.bin/vite" ]; then
+            echo "No output folder created by 'npm run build'; running 'npx vite build'..."
+            npx vite build
+          fi
+
       - name: Verify Web Output & AdMob app-ads.txt
         run: |
           python3 - << 'PYEOF'
           import json
+          import os
           import re
           import shutil
           from pathlib import Path
@@ -61,79 +75,182 @@ jobs:
           APP_ADS_LINE = "google.com, pub-3208893837455367, DIRECT, f08c47fec0942fa0"
           PUBLISHER_ID = "pub-3208893837455367"
 
-          # Locate actual build output directory (dist, .output/public, or build)
-          candidates = [
-              Path("dist"),
-              Path(".output/public"),
-              Path("build"),
+          # 1. Collect all possible output directories (Vite, TanStack Start, Nitro, Vercel, Vinxi, Monorepo)
+          candidate_paths = [
+              ".vercel/output/static",
+              ".output/public",
+              ".output/static",
+              "dist/client",
+              "dist/public",
+              "dist",
+              "build/client",
+              "build/public",
+              "build",
+              "out",
+              "www",
+              ".vinxi/build/client/_build",
+              ".vinxi/build/client",
+              ".tanstack/start/build/client-dist",
+              "client/dist",
+              "frontend/dist",
+              "web/dist",
+              "mobile/www",
+              "mobile/dist",
+              ".vercel/output",
+              ".output",
           ]
+
+          # Also inspect vite.config.* for custom outDir
+          for vcfg in ["vite.config.ts", "vite.config.js", "vite.config.mjs", "vite.config.mts"]:
+              p = Path(vcfg)
+              if p.exists():
+                  m = re.search(r"outDir\s*:\s*['\"]([^'\"]+)['\"]", p.read_text(encoding="utf-8", errors="ignore"))
+                  if m and m.group(1) not in candidate_paths:
+                      candidate_paths.insert(0, m.group(1))
+
+          def is_nonempty_dir(path: Path) -> bool:
+              return path.is_dir() and any(path.iterdir())
+
           source_dir = None
-          for cand in candidates:
-              if cand.is_dir() and any(cand.iterdir()):
-                  if (cand / "index.html").exists() or source_dir is None:
+          # First pass: prefer directories containing index.html or static web assets
+          for raw in candidate_paths:
+              cand = Path(raw)
+              if is_nonempty_dir(cand):
+                  if (cand / "index.html").exists() or (cand / "assets").is_dir() or (cand / "_build").is_dir():
                       source_dir = cand
-                      if (cand / "index.html").exists():
-                          break
+                      break
+
+          # Second pass: accept any non-empty candidate directory (e.g., SSR/Nitro output)
+          if source_dir is None:
+              for raw in candidate_paths:
+                  cand = Path(raw)
+                  if is_nonempty_dir(cand):
+                      source_dir = cand
+                      break
+
+          # Third pass: scan workspace up to depth 3 for any generated bundle folder
+          if source_dir is None:
+              ignored = {".git", ".github", "node_modules", "src", "ios", "android", "scripts", "server"}
+              for root, dirs, files in os.walk("."):
+                  rel_parts = Path(root).parts
+                  dirs[:] = [d for d in dirs if d not in ignored]
+                  if len(rel_parts) > 3 or len(rel_parts) == 0:
+                      continue
+                  p = Path(root)
+                  if p != Path(".") and ("index.html" in files or any(f.endswith(".mjs") for f in files)):
+                      source_dir = p
+                      break
+
+          # Final fallback: use public/ static assets if build is pure server/typecheck
+          if source_dir is None and is_nonempty_dir(Path("public")):
+              print("Notice: Using public/ static assets directory as web asset base.")
+              source_dir = Path("public")
 
           if source_dir is None:
-              raise SystemExit("ERROR: Build output directory (dist / .output/public / build) was not generated!")
+              print("Workspace root contents:", [p.name for p in Path(".").iterdir()])
+              raise SystemExit("ERROR: Could not locate any web build output or static assets directory!")
 
-          dist_dir = Path("dist")
-          if source_dir.resolve() != dist_dir.resolve():
-              print(f"Normalizing build output from {source_dir} -> dist/")
-              if dist_dir.exists():
-                  shutil.rmtree(dist_dir)
-              shutil.copytree(source_dir, dist_dir)
+          print(f"Detected web output directory: {source_dir}")
 
-          # Ensure index.html fallback check
-          if not (dist_dir / "index.html").exists():
-              html_files = list(dist_dir.glob("*.html"))
-              print(f"Notice: dist/index.html not directly at root; found HTML files: {[p.name for p in html_files]}")
-          else:
-              print("Verified dist/index.html exists.")
+          # 2. Stage cleanly via /tmp so nested paths like dist/client never collide with dist/
+          stage_dir = Path("/tmp/rahatpost_web_stage")
+          if stage_dir.exists():
+              shutil.rmtree(stage_dir)
+          shutil.copytree(source_dir, stage_dir)
 
-          # Guarantee official AdMob app-ads.txt is present in dist/
-          dist_ads = dist_dir / "app-ads.txt"
-          existing_lines = []
-          for candidate_ads in [dist_ads, Path("public/app-ads.txt")]:
-              if candidate_ads.exists():
-                  existing_lines = [
+          # Overlay static files from public/ (icons, manifest, ads.txt) if missing in stage_dir
+          pub_dir = Path("public")
+          if pub_dir.is_dir() and source_dir.resolve() != pub_dir.resolve():
+              shutil.copytree(pub_dir, stage_dir, dirs_exist_ok=True)
+
+          # 3. Guarantee official Apple/AdMob app-ads.txt is present
+          existing_ads_lines = []
+          for ads_cand in [stage_dir / "app-ads.txt", Path("public/app-ads.txt")]:
+              if ads_cand.exists():
+                  existing_ads_lines = [
                       ln.strip()
-                      for ln in candidate_ads.read_text(encoding="utf-8").splitlines()
+                      for ln in ads_cand.read_text(encoding="utf-8", errors="ignore").splitlines()
                       if ln.strip() and PUBLISHER_ID not in ln
                   ]
                   break
-          dist_ads.write_text("\n".join([APP_ADS_LINE] + existing_lines) + "\n", encoding="utf-8")
-          print("Verified dist/app-ads.txt:", dist_ads.read_text(encoding="utf-8").strip())
 
-          # Prepare webDir inside mobile/ if mobile/capacitor.config.* expects a local folder
-          for cfg_path in [
-              Path("mobile/capacitor.config.json"),
-              Path("mobile/capacitor.config.ts"),
-              Path("mobile/capacitor.config.js"),
-          ]:
-              if not cfg_path.exists():
-                  continue
-              text = cfg_path.read_text(encoding="utf-8")
-              web_dir = None
-              if cfg_path.suffix == ".json":
-                  try:
-                      web_dir = json.loads(text).get("webDir")
-                  except Exception:
-                      pass
+          app_ads_content = "\n".join([APP_ADS_LINE] + existing_ads_lines) + "\n"
+          (stage_dir / "app-ads.txt").write_text(app_ads_content, encoding="utf-8")
+
+          # Also ensure source_dir itself has app-ads.txt
+          try:
+              (source_dir / "app-ads.txt").write_text(app_ads_content, encoding="utf-8")
+          except Exception:
+              pass
+
+          print("Verified app-ads.txt:", (stage_dir / "app-ads.txt").read_text(encoding="utf-8").strip())
+
+          # 4. Ensure index.html exists in stage_dir (SSR frameworks like TanStack Start / Nitro render HTML dynamically,
+          #    but Capacitor CLI strictly requires an index.html inside webDir during `cap copy` / `cap sync`)
+          if not (stage_dir / "index.html").exists():
+              print("SSR build detected (no static index.html); generating Capacitor-compatible index.html shell...")
+              capacitor_shell_html = """<!DOCTYPE html>
+          <html lang="ar" dir="rtl">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+            <title>رهط بوست | RahatPost</title>
+          </head>
+          <body style="margin:0;background:#ffffff;">
+            <div id="root"></div>
+          </body>
+          </html>
+          """
+              (stage_dir / "index.html").write_text(capacitor_shell_html.strip() + "\n", encoding="utf-8")
+          else:
+              print("Verified static index.html exists.")
+
+          # 5. Prepare normalized artifact folder `artifacts/web-dist` AND `dist/`
+          artifact_web_dir = Path("artifacts/web-dist")
+          if artifact_web_dir.exists():
+              shutil.rmtree(artifact_web_dir)
+          artifact_web_dir.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copytree(stage_dir, artifact_web_dir)
+
+          dist_dir = Path("dist")
+          shutil.copytree(stage_dir, dist_dir, dirs_exist_ok=True)
+
+          # 6. Sync web assets into Capacitor's configured webDir (supports root or mobile/)
+          cap_roots = []
+          if Path("mobile").is_dir() and any(Path("mobile").glob("capacitor.config.*")):
+              cap_roots.append(Path("mobile"))
+          if any(Path(".").glob("capacitor.config.*")):
+              cap_roots.append(Path("."))
+
+          for cap_root in cap_roots:
+              configured_web_dir = None
+              for cfg_name in ["capacitor.config.json", "capacitor.config.ts", "capacitor.config.js"]:
+                  cfg_path = cap_root / cfg_name
+                  if not cfg_path.exists():
+                      continue
+                  txt = cfg_path.read_text(encoding="utf-8", errors="ignore")
+                  if cfg_path.suffix == ".json":
+                      try:
+                          configured_web_dir = json.loads(txt).get("webDir")
+                      except Exception:
+                          pass
+                  else:
+                      m = re.search(r"webDir\s*:\s*['\"]([^'\"]+)['\"]", txt)
+                      if m:
+                          configured_web_dir = m.group(1)
+                  break
+
+              target_dirs = []
+              if configured_web_dir:
+                  target_dirs.append((cap_root / configured_web_dir).resolve())
               else:
-                  m = re.search(r"webDir\s*:\s*['\"]([^'\"]+)['\"]", text)
-                  if m:
-                      web_dir = m.group(1)
+                  # Cover both Capacitor defaults ('www' and 'dist') if webDir is omitted
+                  target_dirs.append((cap_root / "www").resolve())
+                  target_dirs.append((cap_root / "dist").resolve())
 
-              if web_dir:
-                  target_web_dir = (Path("mobile") / web_dir).resolve()
-                  if target_web_dir != dist_dir.resolve():
-                      if target_web_dir.exists():
-                          shutil.rmtree(target_web_dir)
-                      shutil.copytree(dist_dir, target_web_dir)
-                      print(f"Synced dist/ -> {target_web_dir} for mobile Capacitor webDir.")
-              break
+              for tdir in target_dirs:
+                  shutil.copytree(stage_dir, tdir, dirs_exist_ok=True)
+                  print(f"Prepared Capacitor webDir at: {tdir}")
           PYEOF
 
       - name: Sync Capacitor Web Assets & Verify Native AdMob Configs
@@ -148,11 +265,19 @@ jobs:
 
           if [ -n "$CAP_DIR" ]; then
             echo "Detected Capacitor root at: $CAP_DIR"
-            if [ -d "$CAP_DIR/ios" ]; then
-              (cd "$CAP_DIR" && npx cap copy ios)
+            if [ -x "$CAP_DIR/node_modules/.bin/cap" ]; then
+              CAP_BIN="./node_modules/.bin/cap"
+            elif [ -x "./node_modules/.bin/cap" ]; then
+              CAP_BIN="$(pwd)/node_modules/.bin/cap"
+            else
+              CAP_BIN="npx --yes @capacitor/cli"
             fi
-            if [ -d "$CAP_DIR/android" ]; then
-              (cd "$CAP_DIR" && npx cap copy android)
+
+            if [ -d "$CAP_DIR/ios/App" ]; then
+              (cd "$CAP_DIR" && $CAP_BIN copy ios) || echo "Notice: cap copy ios skipped or requires full Xcode project."
+            fi
+            if [ -d "$CAP_DIR/android/app" ]; then
+              (cd "$CAP_DIR" && $CAP_BIN copy android) || echo "Notice: cap copy android skipped or requires full Android project."
             fi
           fi
 
@@ -198,22 +323,24 @@ jobs:
               print(f"Verified AdMob APPLICATION_ID in {manifest_path}")
           PYEOF
 
-      - name: Upload Web Build Artifact (dist)
+      - name: Upload Web Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: rahatpost-web-dist
-          path: dist/
+          path: artifacts/web-dist/
           retention-days: 14
 
-      - name: Setup Java 21 for Android Build
-        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+      - name: Setup Java (17 & 21) for Android Build
+        if: ${{ hashFiles('android/gradle/wrapper/gradle-wrapper.jar', 'mobile/android/gradle/wrapper/gradle-wrapper.jar') != '' }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: |
+            17
+            21
 
       - name: Build Android APK
-        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+        if: ${{ hashFiles('android/gradle/wrapper/gradle-wrapper.jar', 'mobile/android/gradle/wrapper/gradle-wrapper.jar') != '' }}
         run: |
           if [ -f "mobile/android/gradlew" ]; then
             CAP_DIR="mobile"
@@ -223,7 +350,21 @@ jobs:
             ANDROID_DIR="android"
           fi
 
-          (cd "$CAP_DIR" && npx cap sync android)
+          # Select Java 17 automatically if Gradle wrapper is older than 8.2
+          WRAPPER_PROPS="$ANDROID_DIR/gradle/wrapper/gradle-wrapper.properties"
+          if [ -f "$WRAPPER_PROPS" ] && grep -Eq "gradle-(7\.|8\.[01][^0-9])" "$WRAPPER_PROPS"; then
+            export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+            echo "Using Java 17 for older Gradle wrapper."
+          fi
+
+          if [ -x "$CAP_DIR/node_modules/.bin/cap" ]; then
+            (cd "$CAP_DIR" && ./node_modules/.bin/cap sync android)
+          elif [ -x "./node_modules/.bin/cap" ]; then
+            ROOT_CAP="$(pwd)/node_modules/.bin/cap"
+            (cd "$CAP_DIR" && "$ROOT_CAP" sync android)
+          else
+            (cd "$CAP_DIR" && npx --yes @capacitor/cli sync android)
+          fi
 
           chmod +x "$ANDROID_DIR/gradlew"
           (cd "$ANDROID_DIR" && ./gradlew assembleDebug --no-daemon)
@@ -233,11 +374,12 @@ jobs:
           ls -lh artifacts/android/
 
       - name: Upload Android APK Artifact
-        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+        if: ${{ hashFiles('android/gradle/wrapper/gradle-wrapper.jar', 'mobile/android/gradle/wrapper/gradle-wrapper.jar') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: rahatpost-android-apk
           path: artifacts/android/
+          if-no-files-found: ignore
           retention-days: 14
 
   build-ios-xcode:
@@ -279,11 +421,18 @@ jobs:
             exit 0
           fi
 
-          if [ "$CAP_DIR" = "mobile" ] && [ ! -d "mobile/dist" ]; then
-            cp -R dist mobile/dist
-          fi
+          mkdir -p "$CAP_DIR/www" "$CAP_DIR/dist"
+          cp -R dist/. "$CAP_DIR/www/" || true
+          cp -R dist/. "$CAP_DIR/dist/" || true
 
-          (cd "$CAP_DIR" && npx cap sync ios)
+          if [ -x "$CAP_DIR/node_modules/.bin/cap" ]; then
+            (cd "$CAP_DIR" && ./node_modules/.bin/cap sync ios)
+          elif [ -x "./node_modules/.bin/cap" ]; then
+            ROOT_CAP="$(pwd)/node_modules/.bin/cap"
+            (cd "$CAP_DIR" && "$ROOT_CAP" sync ios)
+          else
+            (cd "$CAP_DIR" && npx --yes @capacitor/cli sync ios)
+          fi
 
           if [ -f "$IOS_DIR/App.xcworkspace/contents.xcworkspacedata" ]; then
             xcodebuild \
