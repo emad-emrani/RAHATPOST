@@ -21,6 +21,8 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@capacitor-community/admob": "^7.2.0",
+    "@capacitor/core": "^7.6.11",
     "@electric-sql/pglite": "^0.5.4",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
     "@resvg/resvg-js": "^2.6.2",

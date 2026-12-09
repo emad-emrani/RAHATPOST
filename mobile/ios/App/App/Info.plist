@@ -254,6 +254,10 @@
 			<key>SKAdNetworkIdentifier</key>
 			<string>3qcr597p9d.skadnetwork</string>
 		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>pwa73g5rt2.skadnetwork</string>
+		</dict>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>نستخدم موقعك فقط لإيجاد أقرب محطة باص عندما تضغط «أقرب محطة لي». لا نحفظه ولا نتتبعك. — Your location is used only to find the nearest bus stop when you tap it. It is not stored or tracked.</string>
