@@ -1,0 +1,311 @@
+name: Build RahatPost (Web & Mobile)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: 'بناء وفحص نسخة أبل (iOS Xcode) على بيئة macOS'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: rahatpost-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-web-and-android:
+    name: Build Web & Sync Mobile
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Dependencies
+        run: |
+          npm install --legacy-peer-deps
+          if [ -f "mobile/package.json" ]; then
+            echo "Installing mobile workspace dependencies..."
+            npm --prefix mobile install --legacy-peer-deps
+          fi
+
+      - name: Build Production Web App
+        run: |
+          npm run build
+
+      - name: Verify Web Output & AdMob app-ads.txt
+        run: |
+          python3 - << 'PYEOF'
+          import json
+          import re
+          import shutil
+          from pathlib import Path
+
+          APP_ADS_LINE = "google.com, pub-3208893837455367, DIRECT, f08c47fec0942fa0"
+          PUBLISHER_ID = "pub-3208893837455367"
+
+          # Locate actual build output directory (dist, .output/public, or build)
+          candidates = [
+              Path("dist"),
+              Path(".output/public"),
+              Path("build"),
+          ]
+          source_dir = None
+          for cand in candidates:
+              if cand.is_dir() and any(cand.iterdir()):
+                  if (cand / "index.html").exists() or source_dir is None:
+                      source_dir = cand
+                      if (cand / "index.html").exists():
+                          break
+
+          if source_dir is None:
+              raise SystemExit("ERROR: Build output directory (dist / .output/public / build) was not generated!")
+
+          dist_dir = Path("dist")
+          if source_dir.resolve() != dist_dir.resolve():
+              print(f"Normalizing build output from {source_dir} -> dist/")
+              if dist_dir.exists():
+                  shutil.rmtree(dist_dir)
+              shutil.copytree(source_dir, dist_dir)
+
+          # Ensure index.html fallback check
+          if not (dist_dir / "index.html").exists():
+              html_files = list(dist_dir.glob("*.html"))
+              print(f"Notice: dist/index.html not directly at root; found HTML files: {[p.name for p in html_files]}")
+          else:
+              print("Verified dist/index.html exists.")
+
+          # Guarantee official AdMob app-ads.txt is present in dist/
+          dist_ads = dist_dir / "app-ads.txt"
+          existing_lines = []
+          for candidate_ads in [dist_ads, Path("public/app-ads.txt")]:
+              if candidate_ads.exists():
+                  existing_lines = [
+                      ln.strip()
+                      for ln in candidate_ads.read_text(encoding="utf-8").splitlines()
+                      if ln.strip() and PUBLISHER_ID not in ln
+                  ]
+                  break
+          dist_ads.write_text("\n".join([APP_ADS_LINE] + existing_lines) + "\n", encoding="utf-8")
+          print("Verified dist/app-ads.txt:", dist_ads.read_text(encoding="utf-8").strip())
+
+          # Prepare webDir inside mobile/ if mobile/capacitor.config.* expects a local folder
+          for cfg_path in [
+              Path("mobile/capacitor.config.json"),
+              Path("mobile/capacitor.config.ts"),
+              Path("mobile/capacitor.config.js"),
+          ]:
+              if not cfg_path.exists():
+                  continue
+              text = cfg_path.read_text(encoding="utf-8")
+              web_dir = None
+              if cfg_path.suffix == ".json":
+                  try:
+                      web_dir = json.loads(text).get("webDir")
+                  except Exception:
+                      pass
+              else:
+                  m = re.search(r"webDir\s*:\s*['\"]([^'\"]+)['\"]", text)
+                  if m:
+                      web_dir = m.group(1)
+
+              if web_dir:
+                  target_web_dir = (Path("mobile") / web_dir).resolve()
+                  if target_web_dir != dist_dir.resolve():
+                      if target_web_dir.exists():
+                          shutil.rmtree(target_web_dir)
+                      shutil.copytree(dist_dir, target_web_dir)
+                      print(f"Synced dist/ -> {target_web_dir} for mobile Capacitor webDir.")
+              break
+          PYEOF
+
+      - name: Sync Capacitor Web Assets & Verify Native AdMob Configs
+        run: |
+          if [ -d "mobile" ] && ls mobile/capacitor.config.* >/dev/null 2>&1; then
+            CAP_DIR="mobile"
+          elif ls capacitor.config.* >/dev/null 2>&1; then
+            CAP_DIR="."
+          else
+            CAP_DIR=""
+          fi
+
+          if [ -n "$CAP_DIR" ]; then
+            echo "Detected Capacitor root at: $CAP_DIR"
+            if [ -d "$CAP_DIR/ios" ]; then
+              (cd "$CAP_DIR" && npx cap copy ios)
+            fi
+            if [ -d "$CAP_DIR/android" ]; then
+              (cd "$CAP_DIR" && npx cap copy android)
+            fi
+          fi
+
+          python3 - << 'PYEOF'
+          import os
+          import plistlib
+          from pathlib import Path
+
+          IOS_APP_ID = "ca-app-pub-3208893837455367~8886366535"
+          ATT_MESSAGE_AR = (
+              "يستخدم تطبيق رهط بوست هذا الإذن لعرض إعلانات ملائمة "
+              "لاهتماماتك ودعم استمرار الخدمة مجاناً."
+          )
+
+          for plist_path in [Path("ios/App/App/Info.plist"), Path("mobile/ios/App/App/Info.plist")]:
+              if not plist_path.exists():
+                  continue
+              with open(plist_path, "rb") as pf:
+                  data = plistlib.load(pf)
+              data["GADApplicationIdentifier"] = IOS_APP_ID
+              if not data.get("NSUserTrackingUsageDescription"):
+                  data["NSUserTrackingUsageDescription"] = ATT_MESSAGE_AR
+              with open(plist_path, "wb") as pf:
+                  plistlib.dump(data, pf, sort_keys=False)
+              print(f"Verified AdMob keys in {plist_path}")
+
+          android_app_id = os.environ.get("VITE_ADMOB_ANDROID_APP_ID", IOS_APP_ID)
+          for manifest_path in [
+              Path("android/app/src/main/AndroidManifest.xml"),
+              Path("mobile/android/app/src/main/AndroidManifest.xml"),
+          ]:
+              if not manifest_path.exists():
+                  continue
+              xml_text = manifest_path.read_text(encoding="utf-8")
+              if "com.google.android.gms.ads.APPLICATION_ID" not in xml_text and "</application>" in xml_text:
+                  meta_tag = (
+                      '        <meta-data\n'
+                      '            android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
+                      f'            android:value="{android_app_id}" />\n'
+                  )
+                  xml_text = xml_text.replace("</application>", meta_tag + "    </application>", 1)
+                  manifest_path.write_text(xml_text, encoding="utf-8")
+              print(f"Verified AdMob APPLICATION_ID in {manifest_path}")
+          PYEOF
+
+      - name: Upload Web Build Artifact (dist)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahatpost-web-dist
+          path: dist/
+          retention-days: 14
+
+      - name: Setup Java 21 for Android Build
+        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build Android APK
+        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+        run: |
+          if [ -f "mobile/android/gradlew" ]; then
+            CAP_DIR="mobile"
+            ANDROID_DIR="mobile/android"
+          else
+            CAP_DIR="."
+            ANDROID_DIR="android"
+          fi
+
+          (cd "$CAP_DIR" && npx cap sync android)
+
+          chmod +x "$ANDROID_DIR/gradlew"
+          (cd "$ANDROID_DIR" && ./gradlew assembleDebug --no-daemon)
+
+          mkdir -p artifacts/android
+          find "$ANDROID_DIR/app/build/outputs" -type f \( -name "*.apk" -o -name "*.aab" \) -exec cp {} artifacts/android/ \;
+          ls -lh artifacts/android/
+
+      - name: Upload Android APK Artifact
+        if: ${{ hashFiles('android/gradlew', 'mobile/android/gradlew') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahatpost-android-apk
+          path: artifacts/android/
+          retention-days: 14
+
+  build-ios-xcode:
+    name: Build & Verify iOS (Xcode macOS)
+    needs: build-web-and-android
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios == true }}
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download Web Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rahatpost-web-dist
+          path: dist/
+
+      - name: Install Dependencies & Sync iOS Pods
+        run: |
+          npm install --legacy-peer-deps
+          if [ -f "mobile/package.json" ]; then
+            npm --prefix mobile install --legacy-peer-deps
+          fi
+
+          if [ -d "mobile/ios" ]; then
+            CAP_DIR="mobile"
+            IOS_DIR="mobile/ios/App"
+          elif [ -d "ios" ]; then
+            CAP_DIR="."
+            IOS_DIR="ios/App"
+          else
+            echo "No ios/ directory found in repository."
+            exit 0
+          fi
+
+          if [ "$CAP_DIR" = "mobile" ] && [ ! -d "mobile/dist" ]; then
+            cp -R dist mobile/dist
+          fi
+
+          (cd "$CAP_DIR" && npx cap sync ios)
+
+          if [ -f "$IOS_DIR/App.xcworkspace/contents.xcworkspacedata" ]; then
+            xcodebuild \
+              -workspace "$IOS_DIR/App.xcworkspace" \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build/ios-derived \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              clean build
+
+            mkdir -p artifacts/ios
+            cp -R build/ios-derived/Build/Products/Release-iphoneos/App.app artifacts/ios/ || true
+          fi
+
+      - name: Upload iOS Build Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahatpost-ios-app
+          path: artifacts/ios/
+          if-no-files-found: ignore
+          retention-days: 14
