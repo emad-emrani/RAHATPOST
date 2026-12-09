@@ -1,0 +1,605 @@
+name: Update AdMob (Apple Compliant)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '.github/workflows/update-admob.yml'
+      - '.github/workflows/*admob*.yml'
+
+concurrency:
+  group: admob-apple-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-admob-apple-config:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ensure Capacitor & AdMob Dependencies
+        run: |
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import re
+          import subprocess
+
+          pkg_path = "package.json"
+          if not os.path.exists(pkg_path):
+              print("No root package.json found, skipping dependency check.")
+              raise SystemExit(0)
+
+          with open(pkg_path, "r", encoding="utf-8") as f:
+              pkg = json.load(f)
+
+          deps = pkg.get("dependencies", {})
+          dev_deps = pkg.get("devDependencies", {})
+          all_deps = {**dev_deps, **deps}
+
+          cap_ver = all_deps.get("@capacitor/core", "")
+          if not cap_ver and os.path.exists("mobile/package.json"):
+              with open("mobile/package.json", "r", encoding="utf-8") as mf:
+                  mpkg = json.load(mf)
+              mdeps = {**mpkg.get("devDependencies", {}), **mpkg.get("dependencies", {})}
+              cap_ver = mdeps.get("@capacitor/core", "")
+
+          m = re.search(r"(\d+)", cap_ver)
+          major = m.group(1) if m else "6"
+
+          to_install = []
+          if "@capacitor/core" not in all_deps:
+              to_install.append(f"@capacitor/core@^{major}.0.0")
+          if "@capacitor-community/admob" not in all_deps:
+              to_install.append(f"@capacitor-community/admob@^{major}.0.0")
+
+          subprocess.run(["npm", "install", "--legacy-peer-deps"], check=True)
+          if to_install:
+              print("Installing missing AdMob/Capacitor packages:", to_install)
+              subprocess.run(
+                  ["npm", "install", "--save", "--legacy-peer-deps", *to_install],
+                  check=True,
+              )
+          PYEOF
+
+      - name: Prepare Apple-Approved admobService.ts Template
+        run: |
+          cat << 'TSEOF' > /tmp/admobService.ts
+          import { Capacitor } from '@capacitor/core';
+          import {
+            AdMob,
+            BannerAdSize,
+            BannerAdPosition,
+          } from '@capacitor-community/admob';
+
+          const env =
+            (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
+
+          /**
+           * إعدادات AdMob الرسمية لمشروع رهط بوست (RAHATPOST)
+           * مطابقة لمعرّفات تطبيق أبل (iOS) المعتمدة والمقبولة في AdMob
+           */
+          export const ADMOB_CONFIG = {
+            publisherId: 'pub-3208893837455367',
+            ios: {
+              appId: 'ca-app-pub-3208893837455367~8886366535',
+              bannerId: 'ca-app-pub-3208893837455367/8546954170',
+              interstitialId: 'ca-app-pub-3208893837455367/5439951244',
+            },
+            android: {
+              appId:
+                env.VITE_ADMOB_ANDROID_APP_ID ||
+                'ca-app-pub-3208893837455367~8886366535',
+              bannerId:
+                env.VITE_ADMOB_ANDROID_BANNER_ID ||
+                'ca-app-pub-3208893837455367/8546954170',
+              interstitialId:
+                env.VITE_ADMOB_ANDROID_INTERSTITIAL_ID ||
+                'ca-app-pub-3208893837455367/5439951244',
+            },
+          } as const;
+
+          let isInitialized = false;
+          let initPromise: Promise<void> | null = null;
+          let isBannerVisible = false;
+          let bannerPromise: Promise<void> | null = null;
+          let isInterstitialReady = false;
+          let lastInterstitialTime = 0;
+
+          // فاصل زمني (3 دقائق) بين الإعلانات البينية للالتزام بسياسات أبل وAdMob
+          const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000;
+
+          /**
+           * التحقق الآمن من التشغيل داخل التطبيق الأصلي (iOS / Android) فقط وليس متصفح الويب
+           */
+          export const isNativeApp = (): boolean => {
+            try {
+              return typeof window !== 'undefined' && Capacitor.isNativePlatform();
+            } catch {
+              return false;
+            }
+          };
+
+          const getPlatformUnits = () => {
+            return Capacitor.getPlatform() === 'ios'
+              ? ADMOB_CONFIG.ios
+              : ADMOB_CONFIG.android;
+          };
+
+          /**
+           * تهيئة AdMob مع طلب إذن التتبع (App Tracking Transparency) الرسمي لأجهزة أبل
+           */
+          export const initAdMob = async (): Promise<void> => {
+            if (!isNativeApp() || isInitialized) return;
+            if (initPromise) return initPromise;
+
+            initPromise = (async () => {
+              try {
+                if (Capacitor.getPlatform() === 'ios') {
+                  try {
+                    // انتظار اكتمال واجهة iOS قبل عرض نافذة إذن التتبع ATT حسب متطلبات أبل
+                    await new Promise((resolve) => setTimeout(resolve, 1200));
+                    const trackingStatus = await AdMob.trackingAuthorizationStatus();
+                    if (trackingStatus.status === 'notDetermined') {
+                      await AdMob.requestTrackingAuthorization();
+                    }
+                  } catch (attError) {
+                    console.warn('[AdMob] ATT request skipped:', attError);
+                  }
+                }
+
+                await AdMob.initialize({
+                  initializeForTesting: false,
+                });
+
+                isInitialized = true;
+              } catch (error) {
+                console.error('[AdMob] Initialization error:', error);
+              } finally {
+                initPromise = null;
+              }
+            })();
+
+            return initPromise;
+          };
+
+          /**
+           * إظهار البانر المتكيف (Adaptive Banner) أسفل الشاشة
+           */
+          export const showBanner = async (): Promise<void> => {
+            if (!isNativeApp() || isBannerVisible) return;
+            if (bannerPromise) return bannerPromise;
+
+            bannerPromise = (async () => {
+              try {
+                if (!isInitialized) {
+                  await initAdMob();
+                }
+                if (isBannerVisible) return;
+
+                const { bannerId } = getPlatformUnits();
+                await AdMob.showBanner({
+                  adId: bannerId,
+                  adSize: BannerAdSize.ADAPTIVE_BANNER,
+                  position: BannerAdPosition.BOTTOM_CENTER,
+                  margin: 0,
+                  isTesting: false,
+                });
+                isBannerVisible = true;
+              } catch (error) {
+                console.error('[AdMob] Show banner error:', error);
+              } finally {
+                bannerPromise = null;
+              }
+            })();
+
+            return bannerPromise;
+          };
+
+          export const hideBanner = async (): Promise<void> => {
+            if (!isNativeApp() || !isBannerVisible) return;
+            try {
+              await AdMob.hideBanner();
+              isBannerVisible = false;
+            } catch (error) {
+              console.error('[AdMob] Hide banner error:', error);
+            }
+          };
+
+          export const resumeBanner = async (): Promise<void> => {
+            if (!isNativeApp() || isBannerVisible) return;
+            try {
+              await AdMob.resumeBanner();
+              isBannerVisible = true;
+            } catch (error) {
+              console.error('[AdMob] Resume banner error:', error);
+            }
+          };
+
+          export const removeBanner = async (): Promise<void> => {
+            if (!isNativeApp()) return;
+            try {
+              await AdMob.removeBanner();
+              isBannerVisible = false;
+            } catch (error) {
+              console.error('[AdMob] Remove banner error:', error);
+            }
+          };
+
+          /**
+           * تجهيز الإعلان البيني (Interstitial) مسبقاً في الخلفية
+           */
+          export const prepareInterstitial = async (): Promise<void> => {
+            if (!isNativeApp()) return;
+            try {
+              if (!isInitialized) {
+                await initAdMob();
+              }
+
+              const { interstitialId } = getPlatformUnits();
+              await AdMob.prepareInterstitial({
+                adId: interstitialId,
+                isTesting: false,
+              });
+              isInterstitialReady = true;
+            } catch (error) {
+              isInterstitialReady = false;
+              console.error('[AdMob] Prepare interstitial error:', error);
+            }
+          };
+
+          /**
+           * عرض الإعلان البيني مع مراعاة الفاصل الزمني الآمن
+           */
+          export const showInterstitial = async (): Promise<boolean> => {
+            if (!isNativeApp()) return false;
+
+            const now = Date.now();
+            if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
+              return false;
+            }
+
+            try {
+              if (!isInterstitialReady) {
+                await prepareInterstitial();
+              }
+              if (!isInterstitialReady) return false;
+
+              await AdMob.showInterstitial();
+              isInterstitialReady = false;
+              lastInterstitialTime = Date.now();
+
+              setTimeout(() => {
+                void prepareInterstitial();
+              }, 5000);
+
+              return true;
+            } catch (error) {
+              isInterstitialReady = false;
+              console.error('[AdMob] Show interstitial error:', error);
+              return false;
+            }
+          };
+
+          /**
+           * الدالة الشاملة لتشغيل إعلانات تطبيق رهط بوست عند بدء التشغيل
+           */
+          export const initRahatPostAppAds = async (): Promise<void> => {
+            if (!isNativeApp()) return;
+            await initAdMob();
+            await showBanner();
+            void prepareInterstitial();
+          };
+
+          export const showBottomBanner = showBanner;
+          export const showInterstitialAd = showInterstitial;
+
+          export const admobService = {
+            ADMOB_CONFIG,
+            isNativeApp,
+            initAdMob,
+            initRahatPostAppAds,
+            showBanner,
+            showBottomBanner,
+            hideBanner,
+            resumeBanner,
+            removeBanner,
+            prepareInterstitial,
+            showInterstitial,
+            showInterstitialAd,
+          };
+
+          export default admobService;
+          TSEOF
+
+      - name: Apply Apple-Compliant AdMob Code & Configurations
+        run: |
+          python3 - << 'PYEOF'
+          import os
+          import plistlib
+          import re
+          import textwrap
+          from pathlib import Path
+
+          PUBLISHER_ID = "pub-3208893837455367"
+          IOS_APP_ID = "ca-app-pub-3208893837455367~8886366535"
+          APP_ADS_LINE = "google.com, pub-3208893837455367, DIRECT, f08c47fec0942fa0"
+          ATT_MESSAGE_AR = (
+              "يستخدم تطبيق رهط بوست هذا الإذن لعرض إعلانات ملائمة "
+              "لاهتماماتك ودعم استمرار الخدمة مجاناً."
+          )
+
+          GOOGLE_SKADNETWORK_IDS = [
+              "cstr6suwn9.skadnetwork",
+              "4fzdc2evr5.skadnetwork",
+              "2fnua5tdw4.skadnetwork",
+              "ydx93a7ass.skadnetwork",
+              "p78axxw29g.skadnetwork",
+              "v72qych5uu.skadnetwork",
+              "ludvb6z3bs.skadnetwork",
+              "cp8zw746q7.skadnetwork",
+              "3sh42y64q3.skadnetwork",
+              "c6k4g5qg8m.skadnetwork",
+              "s39g8k73mm.skadnetwork",
+              "3qy4746246.skadnetwork",
+              "hs6bdukanm.skadnetwork",
+              "mlmmfzh3r3.skadnetwork",
+              "v4nxqhlyqp.skadnetwork",
+              "wzmmz9fp6w.skadnetwork",
+              "su67r6k2v3.skadnetwork",
+              "yclnxrl5pm.skadnetwork",
+              "7ug5zh24hu.skadnetwork",
+              "gta9lk7p23.skadnetwork",
+              "vutu7akeur.skadnetwork",
+              "y5ghdn5j9k.skadnetwork",
+              "v9wttpbfk9.skadnetwork",
+              "n38lu8286q.skadnetwork",
+              "47vhws6wlr.skadnetwork",
+              "kbd757ywx3.skadnetwork",
+              "9t245vhmpl.skadnetwork",
+              "a2p9lx4jpn.skadnetwork",
+              "22mmun2rn5.skadnetwork",
+              "4468km3ulz.skadnetwork",
+              "2u9pt9hc89.skadnetwork",
+              "8s468mfl3y.skadnetwork",
+              "ppxm28t8ap.skadnetwork",
+              "uw77j35x4d.skadnetwork",
+              "pwa73g5rt2.skadnetwork",
+              "578prtvx9j.skadnetwork",
+              "4dzt52r2t5.skadnetwork",
+              "tl55sbb4fm.skadnetwork",
+              "e5fvkxwrpn.skadnetwork",
+              "8c4e2ghe7u.skadnetwork",
+              "3rd42ekr43.skadnetwork",
+              "3qcr597p9d.skadnetwork",
+          ]
+
+          admob_ts = textwrap.dedent(
+              Path("/tmp/admobService.ts").read_text(encoding="utf-8")
+          ).lstrip()
+
+          # 1. Detect project structure (src/App.tsx vs ./App.tsx) and write admobService.ts
+          has_src_app = Path("src/App.tsx").exists()
+          has_root_app = Path("App.tsx").exists()
+
+          service_targets = []
+          if has_src_app or Path("src").is_dir():
+              service_targets.append(Path("src/services/admobService.ts"))
+          if has_root_app and not has_src_app:
+              service_targets.append(Path("services/admobService.ts"))
+          elif Path("services/admobService.ts").exists():
+              service_targets.append(Path("services/admobService.ts"))
+
+          if not service_targets:
+              service_targets.append(Path("src/services/admobService.ts"))
+
+          for target in service_targets:
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_text(admob_ts, encoding="utf-8")
+              print(f"Updated {target}")
+
+          # 2. Wire initRahatPostAppAds() into App.tsx safely
+          app_path = (
+              Path("src/App.tsx")
+              if has_src_app
+              else (Path("App.tsx") if has_root_app else None)
+          )
+          if app_path and app_path.exists():
+              app_code = app_path.read_text(encoding="utf-8")
+              original_app_code = app_code
+
+              if "admobService" not in app_code and "initRahatPostAppAds" not in app_code:
+                  import_matches = list(
+                      re.finditer(
+                          r"^import\s+(?:[\s\S]*?from\s+['\"][^'\"]+['\"]|['\"][^'\"]+['\"])\s*;?[ \t]*$",
+                          app_code,
+                          re.MULTILINE,
+                      )
+                  )
+                  admob_import_block = (
+                      "\nimport { useEffect as useAdMobEffect } from 'react';\n"
+                      "import { initRahatPostAppAds } from './services/admobService';\n"
+                  )
+                  if import_matches:
+                      last_imp = import_matches[-1]
+                      app_code = (
+                          app_code[: last_imp.end()]
+                          + admob_import_block
+                          + app_code[last_imp.end() :]
+                      )
+                  else:
+                      app_code = admob_import_block + "\n" + app_code
+
+                  comp_patterns = [
+                      r"((?:export\s+default\s+|export\s+)?function\s+App\s*\([^)]*\)\s*(?::\s*[^{=]+)?\{)",
+                      r"((?:export\s+)?const\s+App\s*(?::\s*[^=]+)?=\s*\([^)]*\)\s*(?::\s*[^=>]+)?=>\s*\{)",
+                  ]
+                  injected = False
+                  for pat in comp_patterns:
+                      m = re.search(pat, app_code)
+                      if m:
+                          hook_snippet = (
+                              "\n  useAdMobEffect(() => {\n"
+                              "    void initRahatPostAppAds();\n"
+                              "  }, []);\n"
+                          )
+                          app_code = (
+                              app_code[: m.end()] + hook_snippet + app_code[m.end() :]
+                          )
+                          injected = True
+                          break
+
+                  if injected and app_code != original_app_code:
+                      app_path.write_text(app_code, encoding="utf-8")
+                      print(f"Wired initRahatPostAppAds() into {app_path}")
+                  else:
+                      print(f"Skipped automatic hook injection in {app_path}.")
+              else:
+                  if (
+                      "initAdMob" in app_code
+                      and "initRahatPostAppAds" not in app_code
+                      and "showBanner" not in app_code
+                      and "showBottomBanner" not in app_code
+                  ):
+                      updated_code = re.sub(
+                          r"\binitAdMob\b", "initRahatPostAppAds", app_code
+                      )
+                      if updated_code != app_code:
+                          app_path.write_text(updated_code, encoding="utf-8")
+                          print(f"Upgraded initAdMob -> initRahatPostAppAds in {app_path}")
+                  else:
+                      print(f"{app_path} already initializes AdMob.")
+
+          # 3. Update public/app-ads.txt
+          app_ads_targets = [Path("public/app-ads.txt")]
+          if Path("mobile/public").is_dir():
+              app_ads_targets.append(Path("mobile/public/app-ads.txt"))
+
+          for ads_file in app_ads_targets:
+              ads_file.parent.mkdir(parents=True, exist_ok=True)
+              existing_lines = []
+              if ads_file.exists():
+                  existing_lines = [
+                      ln.strip()
+                      for ln in ads_file.read_text(encoding="utf-8").splitlines()
+                      if ln.strip() and PUBLISHER_ID not in ln
+                  ]
+              final_lines = [APP_ADS_LINE] + existing_lines
+              ads_file.write_text("\n".join(final_lines) + "\n", encoding="utf-8")
+              print(f"Updated {ads_file}")
+
+          # 4. Update iOS Info.plist files (ios/App/App/Info.plist and/or mobile/ios/App/App/Info.plist)
+          plist_candidates = [
+              Path("ios/App/App/Info.plist"),
+              Path("mobile/ios/App/App/Info.plist"),
+          ]
+          for plist_path in plist_candidates:
+              if not plist_path.exists():
+                  continue
+              with open(plist_path, "rb") as pf:
+                  plist_data = plistlib.load(pf)
+
+              plist_data["GADApplicationIdentifier"] = IOS_APP_ID
+              if not plist_data.get("NSUserTrackingUsageDescription"):
+                  plist_data["NSUserTrackingUsageDescription"] = ATT_MESSAGE_AR
+
+              existing_skad = plist_data.get("SKAdNetworkItems", [])
+              if not isinstance(existing_skad, list):
+                  existing_skad = []
+
+              seen_ids = {
+                  item.get("SKAdNetworkIdentifier", "").lower()
+                  for item in existing_skad
+                  if isinstance(item, dict) and item.get("SKAdNetworkIdentifier")
+              }
+              for sk_id in GOOGLE_SKADNETWORK_IDS:
+                  if sk_id.lower() not in seen_ids:
+                      existing_skad.append({"SKAdNetworkIdentifier": sk_id})
+                      seen_ids.add(sk_id.lower())
+
+              plist_data["SKAdNetworkItems"] = existing_skad
+
+              with open(plist_path, "wb") as pf:
+                  plistlib.dump(plist_data, pf, sort_keys=False)
+              print(f"Updated iOS plist: {plist_path}")
+
+          # 5. Ensure AndroidManifest.xml has com.google.android.gms.ads.APPLICATION_ID if Android folder exists
+          manifest_candidates = [
+              Path("android/app/src/main/AndroidManifest.xml"),
+              Path("mobile/android/app/src/main/AndroidManifest.xml"),
+          ]
+          android_app_id = os.environ.get("VITE_ADMOB_ANDROID_APP_ID", IOS_APP_ID)
+          for manifest_path in manifest_candidates:
+              if not manifest_path.exists():
+                  continue
+              xml_text = manifest_path.read_text(encoding="utf-8")
+              if "com.google.android.gms.ads.APPLICATION_ID" not in xml_text:
+                  meta_tag = (
+                      '        <meta-data\n'
+                      '            android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
+                      f'            android:value="{android_app_id}" />\n'
+                  )
+                  if "</application>" in xml_text:
+                      xml_text = xml_text.replace(
+                          "</application>", meta_tag + "    </application>", 1
+                      )
+                      manifest_path.write_text(xml_text, encoding="utf-8")
+                      print(f"Added AdMob APPLICATION_ID meta-data to {manifest_path}")
+          PYEOF
+
+      - name: Verify Production Web Build (Vite & TypeScript)
+        run: |
+          npm run build
+          if [ -f "dist/app-ads.txt" ]; then
+            echo "Verified dist/app-ads.txt:"
+            cat dist/app-ads.txt
+          fi
+
+      - name: Commit and Push All AdMob Updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for path in \
+            package.json \
+            package-lock.json \
+            src/services/admobService.ts \
+            services/admobService.ts \
+            src/App.tsx \
+            App.tsx \
+            public/app-ads.txt \
+            mobile/public/app-ads.txt \
+            ios/App/App/Info.plist \
+            mobile/ios/App/App/Info.plist \
+            android/app/src/main/AndroidManifest.xml \
+            mobile/android/app/src/main/AndroidManifest.xml; do
+            if [ -e "$path" ]; then
+              git add "$path"
+            fi
+          done
+
+          if git diff --cached --quiet; then
+            echo "All AdMob files are already up to date. Nothing to commit."
+            exit 0
+          fi
+
+          git commit -m "chore(admob): sync Apple-compliant AdMob code, ATT, Info.plist & app-ads.txt [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"
