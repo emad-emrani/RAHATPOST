@@ -1,0 +1,287 @@
+name: Upgrade Matches Live UI (Goal Animation, Lineups & Cards)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upgrade-matches-live-ui.yml'
+
+concurrency:
+  group: upgrade-matches-live-ui
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade-matches-ui:
+    if: "!contains(github.event.head_commit.message, '[skip-matches-ui]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install LiveMatchProCard Component
+        run: |
+          cat << 'LIVE_MATCH_PRO_EOF' > .live-match-pro.tar.gz.b64
+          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
+          LIVE_MATCH_PRO_EOF
+          tr -d ' \r\n' < .live-match-pro.tar.gz.b64 | base64 -d > .live-match-pro.tar.gz
+          tar -xzf .live-match-pro.tar.gz
+          rm -f .live-match-pro.tar.gz.b64 .live-match-pro.tar.gz
+          ls -lh src/components/LiveMatchProCard.tsx
+
+      - name: Wire LiveMatchProCard into Home Page & Matches Section
+        run: |
+          node << 'WIRE_MATCHES_EOF'
+          const fs = require('fs');
+
+          function wireMatchRowCard(filePath) {
+            if (!fs.existsSync(filePath)) return;
+            let src = fs.readFileSync(filePath, 'utf8');
+
+            // 1. Add LiveMatchProCard import idempotently
+            const importLine = `import { LiveMatchProCard } from "@/components/LiveMatchProCard";`;
+            if (!src.includes('LiveMatchProCard')) {
+              src = src.replace(
+                /^(import\s+[^\n]+;\r?\n)/m,
+                `$1${importLine}\n`
+              );
+            }
+
+            // 2. Replace MatchRowCard return body cleanly while preserving clock & helpers
+            const fnStart = src.indexOf('function MatchRowCard(');
+            if (fnStart === -1) {
+              console.warn('MatchRowCard not found in', filePath);
+              return;
+            }
+
+            // Find the return statement inside MatchRowCard (after formattedLiveClock)
+            const clockPos = src.indexOf('formattedLiveClock', fnStart);
+            const retPos = src.indexOf('\n  return (', clockPos > -1 ? clockPos : fnStart);
+            if (retPos === -1) {
+              console.warn('return block not found in MatchRowCard in', filePath);
+              return;
+            }
+
+            // Find closing brace of MatchRowCard (a line starting with '}')
+            let endPos = -1;
+            const lines = src.slice(retPos).split('\n');
+            let offset = retPos;
+            for (let i = 0; i < lines.length; i++) {
+              if (lines[i] === '}' || lines[i] === '}\r') {
+                endPos = offset + lines[i].length;
+                break;
+              }
+              offset += lines[i].length + 1;
+            }
+
+            if (endPos === -1) {
+              console.warn('closing brace not found for MatchRowCard in', filePath);
+              return;
+            }
+
+            const replacement = [
+              '',
+              '  return (',
+              '    <LiveMatchProCard',
+              '      m={m}',
+              '      showLeagueBadge={showLeagueBadge}',
+              '      details={details}',
+              '      formattedLiveClock={formattedLiveClock}',
+              '      streamUrl={streamUrl}',
+              '      channel={channel}',
+              '      cleanNote={cleanNote}',
+              '      embed={embed}',
+              '      renderCrest={(name, logo) => <TeamCrest name={name} logo={logo} />}',
+              '    />',
+              '  );',
+              '}',
+            ].join('\n');
+
+            // Also remove unused isDone / watchOpen / setWatchOpen warnings only if needed (TS noUnusedLocals is off or safe via void)
+            src = src.slice(0, retPos) + replacement + src.slice(endPos);
+            fs.writeFileSync(filePath, src, 'utf8');
+            console.log('Wired LiveMatchProCard into:', filePath);
+          }
+
+          wireMatchRowCard('src/routes/index.tsx');
+          wireMatchRowCard('src/routes/sports-news.index.tsx');
+
+          // Append CSS animations idempotently
+          const cssPath = 'src/styles.css';
+          if (fs.existsSync(cssPath)) {
+            let css = fs.readFileSync(cssPath, 'utf8');
+            if (!css.includes('rp-goal-pop')) {
+              const extraCss = Buffer.from('Ci8qID09PSBSYWhhdFBvc3QgTGl2ZSBNYXRjaCBQcm8gQW5pbWF0aW9ucyAoR29hbCwgQ2FyZHMsIExpbmV1cCBQaXRjaCkgPT09ICovCkBrZXlmcmFtZXMgcnAtZ29hbC1wb3AgewogIDAlIHsKICAgIG9wYWNpdHk6IDA7CiAgICB0cmFuc2Zvcm06IHNjYWxlKDAuODgpIHRyYW5zbGF0ZVkoLTZweCk7CiAgfQogIDQ1JSB7CiAgICBvcGFjaXR5OiAxOwogICAgdHJhbnNmb3JtOiBzY2FsZSgxLjAzKSB0cmFuc2xhdGVZKDApOwogIH0KICAxMDAlIHsKICAgIG9wYWNpdHk6IDE7CiAgICB0cmFuc2Zvcm06IHNjYWxlKDEpIHRyYW5zbGF0ZVkoMCk7CiAgfQp9CgpAa2V5ZnJhbWVzIHJwLWdvYWwtc2hpbmUgewogIDAlLCAxMDAlIHsKICAgIGJveC1zaGFkb3c6IDAgMCAwIDAgcmdiYSgyNDUsIDE5NywgMjQsIDAuNTUpOwogIH0KICA1MCUgewogICAgYm94LXNoYWRvdzogMCAwIDAgOHB4IHJnYmEoMjQ1LCAxOTcsIDI0LCAwKTsKICB9Cn0KCkBrZXlmcmFtZXMgcnAtc3BhcmtsZS1ib3VuY2UgewogIDAlLCAxMDAlIHsKICAgIHRyYW5zZm9ybTogc2NhbGUoMSkgcm90YXRlKDBkZWcpOwogIH0KICA1MCUgewogICAgdHJhbnNmb3JtOiBzY2FsZSgxLjI1KSByb3RhdGUoMTJkZWcpOwogIH0KfQoKLnJwLWdvYWwtYmFubmVyIHsKICBhbmltYXRpb246IHJwLWdvYWwtcG9wIDAuNDVzIGN1YmljLWJlemllcigwLjIyLCAxLCAwLjM2LCAxKSBib3RoOwp9CgoucnAtZ29hbC1jYXJkLWdsb3cgewogIGFuaW1hdGlvbjogcnAtZ29hbC1zaGluZSAxLjRzIGVhc2UtaW4tb3V0IGluZmluaXRlOwp9CgoucnAtZ29hbC1zcGFya2xlIHsKICBkaXNwbGF5OiBpbmxpbmUtYmxvY2s7CiAgYW5pbWF0aW9uOiBycC1zcGFya2xlLWJvdW5jZSAwLjlzIGVhc2UtaW4tb3V0IGluZmluaXRlOwp9Cg==', 'base64').toString('utf8');
+              css = css.trimEnd() + '\n' + extraCss;
+              fs.writeFileSync(cssPath, css, 'utf8');
+              console.log('Added goal & lineup CSS animations to src/styles.css');
+            }
+          }
+
+          WIRE_MATCHES_EOF
+
+      - name: Install Dependencies & Verify Build
+        run: |
+          npm ci || npm install --legacy-peer-deps
+          npm run build
+
+      - name: Commit & Push Matches UI Upgrade
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(matches): add live goal animation, scorers, lineups pitch & cards UI [skip-matches-ui]"
+          git push
