@@ -5,8 +5,6 @@ import { tr, trv } from "@/lib/i18n/core";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { CONTACT_EMAIL, POLICY_UPDATED } from "@/lib/site";
 import { useSiteSettings } from "@/lib/site-settings/context";
-import * as __RpReact from 'react';
-import { RahatDirectoryPage as __RpTargetPage } from '../pages/RahatDirectoryPage';
 
 export const Route = createFileRoute("/terms")({
   head: () =>
@@ -20,7 +18,7 @@ export const Route = createFileRoute("/terms")({
         breadcrumbLd([{ name: tr("شروط الاستخدام"), path: "/terms" }]),
       ],
     }),
-  component: __rpPreservedLegacyRouteComp,
+  component: TermsPage,
 });
 
 function TermsPage() {
@@ -133,5 +131,3 @@ function TermsPage() {
     </Shell>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = TermsPage;

@@ -10,8 +10,6 @@ import { relativeTimeAr, useNow } from "@/lib/news/format";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { tr, trv } from "@/lib/i18n/core";
 import { localized } from "@/lib/i18n/localize";
-import * as __RpReact from 'react';
-import { RahatMatchesPage as __RpTargetPage } from '../pages/RahatMatchesPage';
 
 export const Route = createFileRoute("/sports-news/")({
   head: () =>
@@ -43,7 +41,7 @@ export const Route = createFileRoute("/sports-news/")({
     return { ...sports, matches };
   },
   staleTime: 60_000,
-  component: __rpPreservedLegacyRouteComp,
+  component: SportsNewsPage,
 });
 
 function SportsNewsPage() {
@@ -2015,5 +2013,3 @@ export function FullMatchesBoard({ initial }: { initial: MatchesBoardData | null
     </section>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = SportsNewsPage;

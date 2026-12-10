@@ -21,8 +21,6 @@ import { weatherWithin } from "@/lib/weather/api";
 import { breadcrumbLd, seo } from "@/lib/seo";
 import { tr, trv } from "@/lib/i18n/core";
 import { localizedIsrael } from "@/lib/i18n/localize";
-import * as __RpReact from 'react';
-import { RahatBusesPage as __RpTargetPage } from '../pages/RahatBusesPage';
 
 const todayFaqLd = {
   "@context": "https://schema.org",
@@ -76,7 +74,7 @@ export const Route = createFileRoute("/today")({
     "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=180",
   }),
   staleTime: 60_000,
-  component: __rpPreservedLegacyRouteComp,
+  component: TodayPage,
 });
 
 const TODAY_ISRAEL_ITEMS = 7;
@@ -160,5 +158,3 @@ function TodayPage() {
     </Shell>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = TodayPage;

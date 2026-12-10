@@ -5,8 +5,6 @@ import { NotificationsCard } from "@/components/notify";
 import { Shell } from "@/components/shell";
 import { seo } from "@/lib/seo";
 import { tr } from "@/lib/i18n/core";
-import * as __RpReact from 'react';
-import { RahatBusesPage as __RpTargetPage } from '../pages/RahatBusesPage';
 
 export const Route = createFileRoute("/app")({
   head: () =>
@@ -16,7 +14,7 @@ export const Route = createFileRoute("/app")({
         tr("ثبّت تطبيق رهط بوست على هاتفك (أندرويد وآيفون) بضغطة واحدة: أخبار رهط والنقب، باصات رهط، الدليل والإعلانات، ويعمل حتى بدون اتصال."),
       path: "/app",
     }),
-  component: __rpPreservedLegacyRouteComp,
+  component: AppPage,
 });
 
 function AppPage() {
@@ -68,5 +66,3 @@ function AppPage() {
     </Shell>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = AppPage;

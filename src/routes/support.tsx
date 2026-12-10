@@ -7,8 +7,6 @@ import { breadcrumbLd, seo } from "@/lib/seo";
 import { CONTACT_EMAIL } from "@/lib/site";
 import { useSiteSettings } from "@/lib/site-settings/context";
 import { getStore } from "@/lib/store/api";
-import * as __RpReact from 'react';
-import { RahatBusesPage as __RpTargetPage } from '../pages/RahatBusesPage';
 
 const FALLBACK_WHATSAPP = "+972546669704";
 
@@ -32,7 +30,7 @@ export const Route = createFileRoute("/support")({
       path: "/support",
       jsonLd: [breadcrumbLd([{ name: tr("الدعم والمساعدة"), path: "/support" }])],
     }),
-  component: __rpPreservedLegacyRouteComp,
+  component: SupportPage,
 });
 
 function SupportPage() {
@@ -109,5 +107,3 @@ function SupportPage() {
     </Shell>
   );
 }
-
-export const __rpPreservedLegacyRouteComp: (props: any) => any = SupportPage;
