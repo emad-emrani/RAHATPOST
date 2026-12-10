@@ -1,0 +1,180 @@
+name: Upgrade Directory Page & Home Compact Directory Widget
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upgrade-directory-pro-ui.yml'
+
+concurrency:
+  group: upgrade-directory-pro-ui
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade-directory-ui:
+    if: "!contains(github.event.head_commit.message, '[skip-directory-ui]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install DirectoryProCard & Upgraded Directory Page
+        run: |
+          cat << 'DIR_PRO_BUNDLE_EOF' > .dir-pro-bundle.tar.gz.b64
+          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
+          DIR_PRO_BUNDLE_EOF
+          tr -d ' \r\n' < .dir-pro-bundle.tar.gz.b64 | base64 -d > .dir-pro-bundle.tar.gz
+          tar -xzf .dir-pro-bundle.tar.gz
+          rm -f .dir-pro-bundle.tar.gz.b64 .dir-pro-bundle.tar.gz
+          ls -lh src/components/DirectoryProCard.tsx src/routes/directory.index.tsx
+
+      - name: Wire Compact Directory Widget (Style 3 + Location) into Home Page
+        run: |
+          node << 'WIRE_DIR_HOME_EOF'
+          const fs = require('fs');
+
+          const idxPath = 'src/routes/index.tsx';
+          if (fs.existsSync(idxPath)) {
+            let src = fs.readFileSync(idxPath, 'utf8');
+
+            // 1. Import DirectoryHomeCompactWidget idempotently
+            const importLine = `import { DirectoryHomeCompactWidget } from "@/components/DirectoryProCard";`;
+            if (!src.includes('DirectoryHomeCompactWidget')) {
+              src = src.replace(
+                /^(import\s+[^\n]+;\r?\n)/m,
+                `$1${importLine}\n`
+              );
+            }
+
+            // 2. Replace directoryPreview block cleanly
+            const startToken = '  const directoryPreview = places.length ? (';
+            const startIdx = src.indexOf(startToken);
+            if (startIdx !== -1) {
+              const endMarker = '\n  ) : null;';
+              const endIdx = src.indexOf(endMarker, startIdx);
+              if (endIdx !== -1) {
+                const replacement = [
+                  '  const directoryPreview = places.length ? (',
+                  '    <DirectoryHomeCompactWidget title={dirHub.title} places={places} />',
+                  '  ) : null;',
+                ].join('\n');
+                src = src.slice(0, startIdx) + replacement + src.slice(endIdx + endMarker.length);
+                fs.writeFileSync(idxPath, src, 'utf8');
+                console.log('Wired DirectoryHomeCompactWidget into src/routes/index.tsx');
+              } else {
+                console.warn('Could not locate end of directoryPreview');
+              }
+            } else if (src.includes('DirectoryHomeCompactWidget')) {
+              console.log('directoryPreview already upgraded in src/routes/index.tsx');
+            } else {
+              console.warn('directoryPreview not found in src/routes/index.tsx');
+            }
+          }
+
+          WIRE_DIR_HOME_EOF
+
+      - name: Install Dependencies & Verify Build
+        run: |
+          npm ci || npm install --legacy-peer-deps
+          npm run build
+
+      - name: Commit & Push Directory UI Upgrade
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(directory): compact list with location, WhatsApp & call buttons on home and directory page [skip-directory-ui]"
+          git push
