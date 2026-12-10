@@ -3,6 +3,8 @@ import {
   Activity,
   Bus,
   Clock,
+  CreditCard,
+  Search,
   Compass,
   Gauge,
   LocateFixed,
@@ -233,7 +235,8 @@ async function fetchStrideVehicleTelemetry(vehicleRef: string): Promise<{
 function BusesPage() {
   const { now: serverNow } = Route.useLoaderData();
   const [now, setNow] = useState(serverNow);
-  const [scopeFilter, setScopeFilter] = useState<"all" | "city" | "between">("all");
+  const [scopeFilter, setScopeFilter] = useState<"live" | "all" | "city" | "between">("all");
+  const [busQuery, setBusQuery] = useState<string>("");
   const [selectedLine, setSelectedLine] = useState<string>(busLines[0]?.number ?? "1");
 
   const info = useMemo(() => lineInfo(selectedLine), [selectedLine]);
@@ -274,13 +277,23 @@ function BusesPage() {
     return () => clearInterval(clockId);
   }, []);
 
-  const filteredLines = useMemo(
-    () =>
-      scopeFilter === "all"
-        ? busLines
-        : busLines.filter((l) => l.scope === scopeFilter),
-    [scopeFilter],
-  );
+  const filteredLines = useMemo(() => {
+    const q = busQuery.trim().toLowerCase();
+    let list = busLines.filter((l) => {
+      if (scopeFilter === "city" && l.scope !== "city") return false;
+      if (scopeFilter === "between" && l.scope !== "between") return false;
+      if (scopeFilter === "live" && (activeLinesMap[l.number] ?? 0) === 0) return false;
+      if (q) {
+        const hay = [l.number, l.from, l.to, l.note ?? ""].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (scopeFilter === "live" && list.length === 0 && !q) {
+      list = busLines;
+    }
+    return [...list].sort((a, b) => (activeLinesMap[b.number] ?? 0) - (activeLinesMap[a.number] ?? 0));
+  }, [scopeFilter, busQuery, activeLinesMap]);
 
   // Scan key central Rahat stops to highlight which lines have live buses right now
   const scanActiveRahatLines = useCallback(async () => {
@@ -674,7 +687,7 @@ function BusesPage() {
 
   return (
     <Shell>
-      {/* Header Bar */}
+      {/* Header Bar — Quick Departures Board Style */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span className="grid size-10 place-items-center rounded-2xl bg-primary text-ink shadow-2xs">
@@ -682,14 +695,14 @@ function BusesPage() {
           </span>
           <div>
             <h1 className="text-xl font-extrabold sm:text-2xl">
-              {tr("باصات رهط والنقب · التتبع المباشر وبيانات المركبة")}
+              {tr("باصات رهط · لوحة المواعيد السريعة")}
             </h1>
             <p className="text-xs font-semibold text-muted">
-              {tr("بيانات حقيقية ومباشرة من نظام SIRI في وزارة المواصلات: لوحة الترخيص، السرعة، والموقع الحي")}
+              {tr("مواعيد وخطوط غاليم والتتبع الحي عبر نظام وزارة المواصلات (SIRI)")}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <a
             href={`tel:${galimPhone.replaceAll("-", "")}`}
             className="chip text-xs font-extrabold"
@@ -703,75 +716,165 @@ function BusesPage() {
             rel="noopener noreferrer"
             className="chip text-xs"
           >
-            {tr("موقع المشغّل")}
+            {tr("المشغّل")}
           </a>
         </div>
       </div>
 
-      {/* 1. TOP BAR: Line Numbers Selector */}
-      <section className="stamp p-3.5" aria-label={tr("قائمة أرقام خطوط الباصات")}>
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-extrabold text-muted">
-            {tr("اختر رقم الخط (الخطوط التي عليها علامة خضراء يتواجد عليها باص يبث موقعه الآن):")}
-          </span>
-          <div className="flex items-center gap-1.5 text-xs">
-            {(
-              [
-                { key: "all", label: "كل الخطوط (20)" },
-                { key: "city", label: "داخل رهط (1–6)" },
-                { key: "between", label: "خارج المدينة" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setScopeFilter(tab.key)}
-                className={`rounded-xl px-2.5 py-1 font-extrabold transition ${
-                  scopeFilter === tab.key
-                    ? "bg-ink text-paper"
-                    : "bg-surface text-muted hover:text-ink"
-                }`}
-              >
-                {tr(tab.label)}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* Search Bar */}
+      <label className="search-field mb-3 block">
+        <span className="sr-only">{tr("ابحث عن رقم خط أو محطة")}</span>
+        <Search className="size-5" aria-hidden />
+        <input
+          type="search"
+          className="field"
+          value={busQuery}
+          onChange={(e) => setBusQuery(e.target.value)}
+          placeholder={tr("ابحث عن رقم خط، حي، أو وجهة (مثل: 1، 440، بئر السبع)...")}
+        />
+      </label>
 
-        {/* Grid of Line Numbers at the Top */}
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 md:grid-cols-10">
+      {/* Two Golden Shortcut Cards: Rav-Kav & Nearest Stop */}
+      <div className="mb-3 grid grid-cols-2 gap-2.5">
+        <Link
+          to="/buses/ravkav"
+          className="flex items-center gap-2.5 rounded-2xl border border-primary/70 bg-primary-soft/60 p-3 shadow-2xs transition hover:bg-primary-soft"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-paper text-primary-ink shadow-2xs">
+            <CreditCard className="size-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <span className="block truncate text-xs font-extrabold text-ink">{tr("شحن راف كاف")}</span>
+            <span className="block truncate text-[10px] font-semibold text-muted">{tr("تعبئة الرصيد والاشتراكات")}</span>
+          </div>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => {
+            handleLocateMe();
+            document.getElementById("live-bus-map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          className="flex items-center gap-2.5 rounded-2xl border border-primary/70 bg-primary-soft/60 p-3 text-start shadow-2xs transition hover:bg-primary-soft"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-paper text-primary-ink shadow-2xs">
+            <LocateFixed className="size-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <span className="block truncate text-xs font-extrabold text-ink">{tr("أقرب محطة إليّ")}</span>
+            <span className="block truncate text-[10px] font-semibold text-muted">{tr("تحديد الموقع الحالي")}</span>
+          </div>
+        </button>
+      </div>
+
+      {/* Filter Pills Row */}
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            { key: "live", label: "النشطة الآن 🟢" },
+            { key: "all", label: "كل الخطوط" },
+            { key: "city", label: "داخلي رهط (1–6)" },
+            { key: "between", label: "بئر السبع والنقب" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setScopeFilter(tab.key)}
+            className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+              scopeFilter === tab.key
+                ? "bg-primary text-ink shadow-2xs"
+                : "border border-line bg-paper text-muted hover:text-ink"
+            }`}
+          >
+            {tr(tab.label)}
+          </button>
+        ))}
+      </div>
+
+      {/* 1. DEPARTURES-FIRST BUS LINE CARDS */}
+      <section className="mb-4" aria-label={tr("بطاقات خطوط الباصات المباشرة")}>
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {filteredLines.map((l) => {
             const active = l.number === selectedLine;
             const liveCount = activeLinesMap[l.number] ?? 0;
+            const lineDeps = departures(activeDate, l.number, "1");
+            const lineMins = toMinutes(lineDeps);
+            const nextIdx = lineMins.findIndex((m) => m >= nowMinutes);
+            const nextDep = nextIdx >= 0 ? lineDeps[nextIdx] : (lineDeps[0] ?? null);
+            const minsLeft = nextIdx >= 0 ? lineMins[nextIdx] - nowMinutes : null;
             return (
-              <button
+              <div
                 key={l.number}
-                type="button"
                 onClick={() => handleSelectLine(l.number)}
-                className={`relative flex flex-col items-center justify-center rounded-2xl border px-2 py-2.5 text-center transition active:scale-95 ${
+                className={`stamp flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition ${
                   active
-                    ? "border-ink bg-primary text-ink shadow-sm ring-2 ring-ink/20"
-                    : "border-line bg-surface text-ink hover:bg-primary-soft"
+                    ? "border-primary bg-primary-soft/25 shadow-sm ring-2 ring-primary/40"
+                    : "border-line bg-paper hover:border-primary/60"
                 }`}
               >
-                {liveCount > 0 ? (
-                  <span
-                    title={tr("{0} باص مباشر الآن", liveCount)}
-                    className="absolute top-1.5 start-1.5 size-2.5 rounded-full bg-emerald-600 ring-2 ring-paper"
-                  />
-                ) : null}
-                <span className="text-base font-extrabold leading-none">
-                  {trv(l.number)}
-                </span>
-                <span className="mt-1 max-w-full truncate text-[10px] font-bold text-muted">
-                  {l.scope === "city" ? tr("داخلي") : trv(l.to)}
-                </span>
-              </button>
+                {/* Golden Line Number Badge */}
+                <div className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-lg font-black text-ink shadow-2xs">
+                  <span>{trv(l.number)}</span>
+                  {liveCount > 0 ? (
+                    <span
+                      title={tr("{0} باص مباشر الآن", liveCount)}
+                      className="absolute -top-1 -start-1 size-3 rounded-full bg-[#22C55E] ring-2 ring-paper"
+                    />
+                  ) : null}
+                </div>
+
+                {/* Route Info & Live Countdown */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-sm font-extrabold text-ink">
+                      {l.scope === "city"
+                        ? tr("خط {0} الداخلي", l.number)
+                        : `${tr("خط")} ${trv(l.number)} • ${trv(l.to)}`}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] font-bold text-muted">
+                    {trv(l.from)} ← {trv(l.to)}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {liveCount > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-extrabold text-[#15803D]">
+                        <span className="size-1.5 animate-pulse rounded-full bg-[#22C55E]" />
+                        {tr("{0} مباشر الآن", liveCount)}
+                      </span>
+                    ) : null}
+                    {nextDep ? (
+                      <span dir="ltr" className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-extrabold text-ink">
+                        {minsLeft !== null && minsLeft >= 0 && minsLeft <= 60
+                          ? tr("بعد {0} د", Math.max(1, minsLeft))
+                          : nextDep}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Quick Map Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectLine(l.number);
+                    setTimeout(() => {
+                      document.getElementById("live-bus-map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 80);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-xs font-extrabold text-ink shadow-2xs transition hover:brightness-95"
+                >
+                  <MapIcon className="size-3.5" aria-hidden />
+                  <span>{tr("خريطة")}</span>
+                </button>
+              </div>
             );
           })}
         </div>
       </section>
 
+      <div id="live-bus-map-panel" className="scroll-mt-4" />
       {/* 2. LIVE INTERACTIVE MAP & REAL-TIME BUS TELEMETRY CARD */}
       <section className="stamp mt-4 overflow-hidden p-0" aria-label={tr("الخريطة المباشرة للخط")}>
         {/* Map Header: Line Route + Direction Switcher */}
