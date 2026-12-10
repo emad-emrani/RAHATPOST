@@ -1111,3 +1111,50 @@ html[lang="he"] body {
     transition: none !important;
   }
 }
+
+/* === RahatPost Live Match Pro Animations (Goal, Cards, Lineup Pitch) === */
+@keyframes rp-goal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(-6px);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes rp-goal-shine {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 197, 24, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(245, 197, 24, 0);
+  }
+}
+
+@keyframes rp-sparkle-bounce {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.25) rotate(12deg);
+  }
+}
+
+.rp-goal-banner {
+  animation: rp-goal-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rp-goal-card-glow {
+  animation: rp-goal-shine 1.4s ease-in-out infinite;
+}
+
+.rp-goal-sparkle {
+  display: inline-block;
+  animation: rp-sparkle-bounce 0.9s ease-in-out infinite;
+}
