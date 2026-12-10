@@ -1,0 +1,126 @@
+name: Upgrade Home Buses Widget (Lines Grid & Rav-Kav)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upgrade-home-buses-grid.yml'
+
+concurrency:
+  group: upgrade-home-buses-grid
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade-home-buses:
+    if: "!contains(github.event.head_commit.message, '[skip-home-buses]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install BusesHomeGridWidget Component
+        run: |
+          cat << 'BUSES_GRID_EOF' > .buses-grid.tar.gz.b64
+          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
+          FVVUUUUVVVRRRRVVVNH/Hv0TAwsr8AAoAAA=
+          BUSES_GRID_EOF
+          tr -d ' \r\n' < .buses-grid.tar.gz.b64 | base64 -d > .buses-grid.tar.gz
+          tar -xzf .buses-grid.tar.gz
+          rm -f .buses-grid.tar.gz.b64 .buses-grid.tar.gz
+          ls -lh src/components/BusesHomeGridWidget.tsx
+
+      - name: Wire BusesHomeGridWidget into Home Page
+        run: |
+          node << 'WIRE_BUSES_HOME_EOF'
+          const fs = require('fs');
+
+          const idxPath = 'src/routes/index.tsx';
+          if (!fs.existsSync(idxPath)) {
+            throw new Error('src/routes/index.tsx not found');
+          }
+
+          let src = fs.readFileSync(idxPath, 'utf8');
+
+          const importLine = `import { BusesHomeGridWidget } from "@/components/BusesHomeGridWidget";`;
+          if (!src.includes('BusesHomeGridWidget')) {
+            src = src.replace(
+              /^(import\s+[^\n]+;\r?\n)/m,
+              `$1${importLine}\n`
+            );
+          }
+
+          if (src.includes('buses: <InteractiveGalimBusesHomeSection />,') ) {
+            src = src.replace(
+              'buses: <InteractiveGalimBusesHomeSection />,',
+              'buses: <BusesHomeGridWidget />,'
+            );
+            fs.writeFileSync(idxPath, src, 'utf8');
+            console.log('Wired BusesHomeGridWidget into src/routes/index.tsx');
+          } else if (src.includes('buses: <BusesHomeGridWidget />,')) {
+            console.log('BusesHomeGridWidget already wired in src/routes/index.tsx');
+          } else {
+            throw new Error('Could not find buses slot in src/routes/index.tsx');
+          }
+
+          WIRE_BUSES_HOME_EOF
+
+      - name: Install Dependencies & Verify Build
+        run: |
+          npm ci || npm install --legacy-peer-deps
+          npm run build
+
+      - name: Commit & Push Home Buses Grid Widget
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/BusesHomeGridWidget.tsx src/routes/index.tsx
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(home): add compact 3x2 buses lines grid & Rav-Kav widget [skip-home-buses]"
+          git push
