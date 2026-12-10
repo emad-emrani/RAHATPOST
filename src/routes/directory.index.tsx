@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronLeft, Search } from "lucide-react";
+import { BadgeCheck, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CategoryIcon } from "@/components/category-icon";
+import { DirectoryProRow } from "@/components/DirectoryProCard";
 import { GuideCard } from "@/components/guide";
 import { guides } from "@/data/guides";
-import { mediaUrl } from "@/lib/media/types";
 import { OsmCredit } from "@/components/osm-credit";
 import { Shell } from "@/components/shell";
 import { getApprovedEntries } from "@/lib/directory/api";
@@ -44,40 +44,65 @@ function DirectoryPage() {
     const hidden = new Set(hub.hiddenCategories);
     return [...approved.entries, ...osmEntries()].filter((item) => !hidden.has(item.category));
   }, [approved.entries, hub.hiddenCategories]);
+
   const cats = useMemo(
     () => [tr("الكل"), ...categoryOrder.filter((c) => all.some((e) => e.category === c))],
     [all],
   );
+
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("الكل");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [withPhoneOnly, setWithPhoneOnly] = useState(false);
 
   const list = useMemo(() => {
-    const query = q.trim();
+    const query = q.trim().toLowerCase();
     return all.filter((item) => {
       const hay = [item.name, item.altName, item.category, item.address, item.area]
         .filter(Boolean)
-        .join(" ");
+        .join(" ")
+        .toLowerCase();
       return (
         (!query || hay.includes(query)) &&
         (cat === "الكل" || item.category === cat) &&
-        (!verifiedOnly || item.verified)
+        (!verifiedOnly || item.verified) &&
+        (!withPhoneOnly || Boolean(item.phone))
       );
     });
-  }, [all, q, cat, verifiedOnly]);
+  }, [all, q, cat, verifiedOnly, withPhoneOnly]);
 
   return (
     <Shell>
-      <h1 className="mb-1 text-2xl font-bold">{trv(hub.title)}</h1>
-      <p className="mb-3 font-semibold text-muted">{trv(all.length)} {tr("مكاناً ونشاطاً في رهط.")}</p>
-      <ul className="mb-4 flex flex-col gap-3" aria-label={tr("أدلة الخدمات")}>
-        {guides.map((g) => (
-          <li key={g.slug}>
-            <GuideCard guide={g} />
-          </li>
-        ))}
-      </ul>
-      <label className="search-field mb-4 block">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-extrabold text-ink sm:text-2xl">{trv(hub.title)}</h1>
+          <p className="text-xs font-bold text-muted">
+            {trv(all.length)} {tr("مكاناً ونشاطاً في رهط والنقب")}
+          </p>
+        </div>
+        <Link
+          to="/submit"
+          search={{ mode: "نشاط" }}
+          className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-extrabold text-ink shadow-2xs transition hover:brightness-95"
+        >
+          <Plus className="size-4" />
+          <span>{tr("أضف نشاطك")}</span>
+        </Link>
+      </div>
+
+      {/* Compact 2-column Service Guides (Health, Buses, etc.) */}
+      {guides.length > 0 ? (
+        <ul className="mb-3 grid gap-2.5 sm:grid-cols-2" aria-label={tr("أدلة الخدمات")}>
+          {guides.map((g) => (
+            <li key={g.slug}>
+              <GuideCard guide={g} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Search Bar */}
+      <label className="search-field mb-3 block">
         <span className="sr-only">{tr("بحث في الدليل")}</span>
         <Search className="size-5" aria-hidden />
         <input
@@ -85,9 +110,44 @@ function DirectoryPage() {
           className="field"
           value={q}
           onChange={(event) => setQ(event.target.value)}
-          placeholder={tr("اسم النشاط أو الشارع أو الحي")}
+          placeholder={tr("ابحث عن محل، مطعم، عيادة أو حي...")}
         />
       </label>
+
+      {/* Quick Filter Pills */}
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setVerifiedOnly((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold transition ${
+            verifiedOnly
+              ? "bg-primary text-ink shadow-2xs"
+              : "border border-line bg-paper text-muted hover:text-ink"
+          }`}
+        >
+          <BadgeCheck className="size-3.5" />
+          <span>{tr("موثّق فقط")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setWithPhoneOnly((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold transition ${
+            withPhoneOnly
+              ? "bg-primary text-ink shadow-2xs"
+              : "border border-line bg-paper text-muted hover:text-ink"
+          }`}
+        >
+          <span>📞</span>
+          <span>{tr("تواصل مباشر")}</span>
+        </button>
+
+        <span className="ms-auto text-[11px] font-bold text-muted">
+          {trv(list.length)} {tr("نتيجة")}
+        </span>
+      </div>
+
+      {/* Horizontal Category Chips */}
       <div className="scroll-row -mx-4 mb-3 px-4 pb-1" role="group" aria-label={tr("التصنيفات")}>
         {cats.map((item) => (
           <button
@@ -104,64 +164,24 @@ function DirectoryPage() {
           </button>
         ))}
       </div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={verifiedOnly ? "chip chip-ink" : "chip"}
-          onClick={() => setVerifiedOnly((value) => !value)}
-        >
-          {tr("موثّق فقط")}
-        </button>
-        <Link to="/submit" search={{ mode: "نشاط" }} className="chip chip-deep">
-          {tr("أضف نشاطك")}
-        </Link>
-      </div>
+
+      {/* Directory Pro List (Option #3 style with Location + WhatsApp + Call) */}
       {list.length === 0 ? (
-        <p className="stamp p-4 font-semibold">
+        <p className="stamp p-4 text-center text-sm font-bold text-muted">
           {verifiedOnly && approved.entries.length === 0
             ? tr("لا توجد نشاطات موثّقة بعد. أضف نشاطك ليظهر هنا بعد المراجعة.")
-            : tr("لا نشاط يطابق البحث.")}
+            : tr("لا يوجد نشاط يطابق البحث حالياً.")}
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="grid gap-2.5 sm:grid-cols-2">
           {list.map((item) => (
             <li key={item.slug}>
-              <Link
-                to="/directory/$slug"
-                params={{ slug: item.slug }}
-                className="stamp press flex items-center gap-3 p-3"
-              >
-                {item.photo ? (
-                  <img
-                    src={mediaUrl(item.photo)}
-                    alt={tr("صورة {0}", item.name)}
-                    className="thumb size-14 rounded-2xl"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span className="icon-badge size-14 rounded-2xl">
-                    <CategoryIcon category={item.category} className="size-7" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg font-bold leading-snug">{trv(item.name)}</span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-muted">
-                    {trv(item.category)}
-                    {item.verified ? <span className="chip chip-ink">{tr("موثّق")}</span> : null}
-                  </span>
-                  {item.address || item.area || item.openingHours ? (
-                    <span className="block text-sm font-semibold text-muted">
-                      {[item.address || item.area, item.openingHours].filter(Boolean).join(" · ")}
-                    </span>
-                  ) : null}
-                </span>
-                <ChevronLeft className="size-5 shrink-0 text-muted" aria-hidden />
-              </Link>
+              <DirectoryProRow item={item} />
             </li>
           ))}
         </ul>
       )}
+
       {!approved.ok ? (
         <p className="mt-3 text-sm font-semibold">{tr("تعذّر تحميل النشاطات الموثّقة الآن.")}</p>
       ) : null}

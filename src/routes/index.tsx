@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { DirectoryHomeCompactWidget } from "@/components/DirectoryProCard";
 import { LiveMatchProCard } from "@/components/LiveMatchProCard";
 import { Bus, ChevronDown, ChevronLeft, ChevronRight, Cpu, Globe, House, MapPin, Megaphone, Newspaper, Plus, RefreshCw, Search, Siren, Sparkles, Store, Trophy, Tv, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -572,32 +573,7 @@ function Home() {
   }, [query, news.items, places, classifieds, israelItems]);
 
   const directoryPreview = places.length ? (
-    <section>
-      <SectionTitle title={trv(dirHub.title)} to="/directory" more={tr("كل الدليل")} />
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {places.slice(0, 6).map((place) => (
-          <li key={place.slug}>
-            <Link
-              to="/directory/$slug"
-              params={{ slug: place.slug }}
-              className="stamp press flex items-center gap-3 px-4 py-3"
-            >
-              <span className="icon-badge shrink-0">
-                <MapPin className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold leading-snug">{trv(place.name)}</span>
-                <span className="text-sm font-semibold text-muted">
-                  {trv(place.category)}
-                  {place.address || place.area ? ` · ${trv(place.address ?? place.area ?? "")}` : ""}
-                </span>
-              </span>
-              <ChevronLeft className="size-5 shrink-0 text-muted" aria-hidden />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <DirectoryHomeCompactWidget title={dirHub.title} places={places} />
   ) : null;
 
   type ExtendedHomeSectionId = HomeSectionId | "matches" | `csec~${string}`;
