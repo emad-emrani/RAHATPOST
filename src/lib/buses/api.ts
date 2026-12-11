@@ -38,10 +38,12 @@ export const getLineVehicles = createServerFn({ method: "GET" })
       for (let i = 0; i < codes.length; i += step) stops.add(codes[i]);
       if (codes.length) stops.add(codes[codes.length - 1]);
     }
-    const res = await loadVehicles(data.line, [...stops].slice(0, 16));
+    const FALLBACK_RAHAT_STOPS = ["16258", "16368", "16296", "16308", "16370", "10886", "16336"];
+    const queryStops = stops.size > 0 ? [...stops].slice(0, 16) : FALLBACK_RAHAT_STOPS;
+    const res = await loadVehicles(data.line, queryStops);
     try {
       const { setResponseHeader } = await import("@tanstack/react-start/server");
-      setResponseHeader("Cache-Control", "public, max-age=0, s-maxage=15");
+      setResponseHeader("Cache-Control", "public, max-age=0, s-maxage=8");
     } catch {
       // outside a request
     }

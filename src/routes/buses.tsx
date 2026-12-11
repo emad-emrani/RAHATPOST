@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
-import type { LayerGroup, Map as LeafletMap } from "leaflet";
+import type { LayerGroup, Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
 import { Shell } from "@/components/shell";
 import { GmapsStopButtons } from "@/components/gmaps-buttons";
 import { MapChoices } from "@/components/map-links";
@@ -270,6 +270,28 @@ function BusesPage() {
   const busLayerRef = useRef<LayerGroup | null>(null);
   const meLayerRef = useRef<LayerGroup | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [followBus, setFollowBus] = useState(false);
+  const busMarkersRef = useRef<
+    Map<string, { marker: LeafletMarker; lat: number; lon: number; rafId?: number }>
+  >(new Map());
+  const routeLineKeyRef = useRef<string>("");
+
+  // Support direct links like /buses?line=455 or /buses#line-455
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qLine = params.get("line");
+    const hLine = window.location.hash.replace(/^#(?:line-)?/, "");
+    const target = decodeURIComponent(qLine || hLine || "").trim();
+    if (target && busLines.some((l) => l.number === target)) {
+      const nextInfo = lineInfo(target);
+      const firstDir = nextInfo?.dirs[0];
+      setSelectedLine(target);
+      setDir(firstDir?.dir ?? "1");
+      setSelectedStop(firstDir?.stops[0]?.[0] ?? "");
+      setSelectedVehicleRef("");
+    }
+  }, []);
 
   useEffect(() => {
     setNow(Date.now());
@@ -297,7 +319,7 @@ function BusesPage() {
 
   // Scan key central Rahat stops to highlight which lines have live buses right now
   const scanActiveRahatLines = useCallback(async () => {
-    const hubStops = ["15461", "15455", "15482", "13112"];
+    const hubStops = ["16258", "16368", "16296", "16308", "16370", "10886", "15461", "15455", "15482", "13112"];
     try {
       const results = await Promise.allSettled(
         hubStops.map((s) => getStopLive({ data: { stop: s } })),
@@ -336,6 +358,11 @@ function BusesPage() {
     setSelectedStop(firstDir?.stops[0]?.[0] ?? "");
     setSelectedVehicleRef("");
     setStopArrivals(null);
+    for (const entry of busMarkersRef.current.values()) {
+      if (entry.rafId) cancelAnimationFrame(entry.rafId);
+    }
+    busMarkersRef.current.clear();
+    busLayerRef.current?.clearLayers();
   };
 
   const handleSelectDir = (nextDir: string) => {
@@ -375,7 +402,7 @@ function BusesPage() {
     };
   }, []);
 
-  // Draw route polyline & stops whenever line or direction changes
+  // Draw route polyline & rich street stop markers with full info popups
   useEffect(() => {
     const Lf = LRef.current;
     if (!mapReady || !Lf || !routeLayerRef.current || !mapRef.current || !currentDir) return;
@@ -384,6 +411,12 @@ function BusesPage() {
     const stopPts = currentDir.stops
       .map(([code, offset]) => ({ code, offset, s: busSchedule.stops[code] }))
       .filter((x) => Boolean(x.s));
+
+    const lineDirKey = `${selectedLine}::${currentDir.dir}`;
+    const shouldFitBounds = routeLineKeyRef.current !== lineDirKey;
+    routeLineKeyRef.current = lineDirKey;
+
+    const nextBusStopCodes = new Set(vehicles.map((v) => v.nextStopCode).filter(Boolean));
 
     void fetch(`/data/bus-shapes/${shapeFile(selectedLine)}.json`)
       .then((r) => (r.ok ? (r.json() as Promise<LineShapes>) : null))
@@ -395,31 +428,127 @@ function BusesPage() {
           stopPts.map((x) => [x.s.lat, x.s.lon] as [number, number]);
 
         if (path.length > 0) {
-          const poly = Lf.polyline(path, {
+          // Outer charcoal casing + inner golden street line for crisp visibility on roads
+          const polyOuter = Lf.polyline(path, {
             color: "#111827",
-            weight: 5,
-            opacity: 0.88,
+            weight: 7,
+            opacity: 0.85,
+            lineCap: "round",
+            lineJoin: "round",
+          }).addTo(routeLayerRef.current);
+
+          Lf.polyline(path, {
+            color: "#F5C518",
+            weight: 3.5,
+            opacity: 0.96,
+            lineCap: "round",
+            lineJoin: "round",
           }).addTo(routeLayerRef.current);
 
           for (const [i, x] of stopPts.entries()) {
-            const isEnd = i === 0 || i === stopPts.length - 1;
+            const isStart = i === 0;
+            const isEnd = i === stopPts.length - 1;
             const isSelected = x.code === selectedStop;
-            Lf.circleMarker([x.s.lat, x.s.lon], {
-              radius: isSelected ? 9 : isEnd ? 8 : 6,
-              color: isSelected ? "#DC2626" : "#111827",
-              weight: isSelected ? 3 : 2,
-              fillColor: isSelected ? "#DC2626" : isEnd ? "#f2c94c" : "#ffffff",
-              fillOpacity: 1,
+            const isNextBusStop = nextBusStopCodes.has(x.code);
+            const nameAr = stopName(x.code);
+
+            const bg = isSelected
+              ? "#DC2626"
+              : isNextBusStop
+                ? "#16A34A"
+                : isStart || isEnd
+                  ? "#111827"
+                  : "#FFFFFF";
+            const fg = isSelected || isNextBusStop
+              ? "#FFFFFF"
+              : isStart || isEnd
+                ? "#F5C518"
+                : "#111827";
+            const border = isSelected
+              ? "#FFFFFF"
+              : isNextBusStop
+                ? "#DCFCE7"
+                : "#111827";
+            const size = isSelected ? 28 : isNextBusStop || isStart || isEnd ? 24 : 20;
+
+            const plannedList = plannedArrivals(Date.now(), selectedLine, currentDir.dir, x.code, 3);
+            const plannedHtml = plannedList.length
+              ? plannedList
+                  .map(
+                    (t) =>
+                      `<span dir="ltr" style="display:inline-block;background:#FEF9C3;color:#854D0E;border:1px solid #FDE047;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800;">${t}</span>`,
+                  )
+                  .join(" ")
+              : `<span style="color:#6B7280;font-size:11px;">لا توجد رحلات قادمة اليوم</span>`;
+
+            let distBusHtml = "";
+            if (vehicles.length > 0) {
+              let nearestM = Infinity;
+              for (const v of vehicles) {
+                const dM = Math.round(haversineKm(v.lat, v.lon, x.s.lat, x.s.lon) * 1000);
+                if (dM < nearestM) nearestM = dM;
+              }
+              if (Number.isFinite(nearestM)) {
+                const distTxt = nearestM >= 1000 ? `${(nearestM / 1000).toFixed(1)} كم` : `${nearestM} م`;
+                distBusHtml = `<div style="margin-top:6px;padding:4px 8px;border-radius:8px;background:#DCFCE7;color:#15803D;font-size:11px;font-weight:800;">🚌 أقرب باص مباشر يبعد ${distTxt}</div>`;
+              }
+            }
+
+            const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${x.s.lat},${x.s.lon}`;
+            const wazeUrl = `https://waze.com/ul?ll=${x.s.lat},${x.s.lon}&navigate=yes`;
+            const roleBadge = isStart
+              ? "محطة الانطلاق"
+              : isEnd
+                ? "المحطة النهائية"
+                : isNextBusStop
+                  ? "المحطة القادمة للباص"
+                  : `محطة #${i + 1}`;
+
+            const popupHtml = `<div dir="rtl" style="padding:10px 12px;text-align:right;font-family:inherit;color:#111827;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                <span style="background:#F5C518;color:#111827;font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;">${roleBadge}</span>
+                <span dir="ltr" style="font-family:monospace;font-size:11px;font-weight:800;color:#4B5563;background:#F3F4F6;padding:1px 6px;border-radius:6px;">#${x.code}</span>
+              </div>
+              <div style="font-size:13px;font-weight:900;line-height:1.35;margin-bottom:4px;">${nameAr}</div>
+              <div style="font-size:11px;color:#4B5563;font-weight:700;margin-bottom:6px;">
+                خط ${selectedLine} · +${x.offset} د من بداية المسار
+              </div>
+              <div style="border-top:1px solid #E5E7EB;padding-top:6px;">
+                <div style="font-size:10px;font-weight:800;color:#6B7280;margin-bottom:4px;">المواعيد القادمة في هذه المحطة:</div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;">${plannedHtml}</div>
+              </div>
+              ${distBusHtml}
+              <div style="display:flex;gap:6px;margin-top:8px;padding-top:7px;border-top:1px solid #E5E7EB;">
+                <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;background:#111827;color:#FFFFFF;font-size:11px;font-weight:800;padding:5px 6px;border-radius:8px;text-decoration:none;">خرائط جوجل</a>
+                <a href="${wazeUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;background:#38BDF8;color:#0F172A;font-size:11px;font-weight:800;padding:5px 6px;border-radius:8px;text-decoration:none;">ويز Waze</a>
+                <a href="/buses/stop/${x.code}" style="flex:1;text-align:center;background:#FEF9C3;color:#854D0E;font-size:11px;font-weight:800;padding:5px 6px;border-radius:8px;text-decoration:none;">مباشر</a>
+              </div>
+            </div>`;
+
+            const stopMarker = Lf.marker([x.s.lat, x.s.lon], {
+              icon: Lf.divIcon({
+                className: "",
+                html: `<div class="${isSelected ? "rp-stop-selected-ring" : ""}" style="width:${size}px;height:${size}px;border-radius:999px;background:${bg};color:${fg};border:2.5px solid ${border};box-shadow:0 2px 6px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:${size >= 24 ? 11 : 9.5}px;font-weight:900;cursor:pointer;line-height:1;">${i + 1}</div>`,
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2],
+              }),
+              zIndexOffset: isSelected ? 900 : isNextBusStop ? 800 : isStart || isEnd ? 600 : 300,
             })
               .addTo(routeLayerRef.current)
-              .bindTooltip(`${i + 1}. ${stopName(x.code)}`, { direction: "top" })
+              .bindTooltip(`${i + 1}. ${nameAr} (${x.code})`, { direction: "top", offset: [0, -10] })
+              .bindPopup(popupHtml, { className: "rp-bus-popup", maxWidth: 300 })
               .on("click", () => {
                 setSelectedStop(x.code);
-                mapRef.current?.setView([x.s.lat, x.s.lon], 16);
               });
+
+            if (isSelected && !shouldFitBounds) {
+              stopMarker.openPopup();
+            }
           }
 
-          mapRef.current.fitBounds(poly.getBounds(), { padding: [28, 28] });
+          if (shouldFitBounds) {
+            mapRef.current.fitBounds(polyOuter.getBounds(), { padding: [30, 30] });
+          }
         }
       });
 
@@ -427,8 +556,7 @@ function BusesPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, selectedLine, currentDir]);
-
+  }, [mapReady, selectedLine, currentDir, selectedStop, vehicles.length]);
   // Enrich raw SIRI vehicles with real license plate, live speed (km/h), bearing, next stop & ETA
   const enrichVehicles = useCallback(
     async (rawList: RawVehicle[]): Promise<EnrichedVehicle[]> => {
@@ -559,49 +687,129 @@ function BusesPage() {
     [vehicles, selectedVehicleRef],
   );
 
-  // Render real live bus markers on the Leaflet map with License Plate & Live Speed
+  // Render & smoothly animate live moving bus markers on the Leaflet map with SIRI feed
   useEffect(() => {
     const Lf = LRef.current;
     if (!mapReady || !Lf || !busLayerRef.current) return;
-    busLayerRef.current.clearLayers();
+    const layer = busLayerRef.current;
+    const activeRefs = new Set(vehicles.map((v) => v.ref));
+
+    // Remove stale bus markers that stopped reporting
+    for (const [refKey, entry] of busMarkersRef.current.entries()) {
+      if (!activeRefs.has(refKey)) {
+        if (entry.rafId) cancelAnimationFrame(entry.rafId);
+        layer.removeLayer(entry.marker);
+        busMarkersRef.current.delete(refKey);
+      }
+    }
+
     for (const v of vehicles) {
       const isSelected = activeVehicle?.ref === v.ref;
       const speedBadge = v.speedKmh > 0 ? `${v.speedKmh} كم/س` : "في محطة";
-      const marker = Lf.marker([v.lat, v.lon], {
-        icon: Lf.divIcon({
-          className: "",
-          html: `<div style="display:inline-flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
-            <div style="display:inline-flex;align-items:center;gap:5px;background:${
-              isSelected ? "#111827" : "#f2c94c"
-            };color:${
-              isSelected ? "#f2c94c" : "#111827"
-            };font-weight:900;font-size:12px;padding:4px 10px;border-radius:999px;border:2px solid #111827;box-shadow:0 4px 12px rgba(0,0,0,0.32);white-space:nowrap;">
-              <span>🚌 ${selectedLine}</span>
-              <span style="opacity:0.4">|</span>
-              <span dir="ltr">${speedBadge}</span>
-            </div>
-            <div dir="ltr" style="margin-top:2px;background:#facc15;color:#111827;font-family:monospace;font-weight:900;font-size:10px;padding:1px 6px;border-radius:4px;border:1.5px solid #111827;box-shadow:0 2px 4px rgba(0,0,0,0.2);white-space:nowrap;">
-              IL ${v.plateFormatted}
-            </div>
-          </div>`,
-          iconSize: [110, 48],
-          iconAnchor: [55, 24],
-        }),
-        zIndexOffset: isSelected ? 2000 : 1000,
-      })
-        .addTo(busLayerRef.current)
-        .bindTooltip(
-          `خط ${selectedLine} · لوحة ${v.plateFormatted} · السرعة ${v.speedKmh} كم/س · المحطة القادمة: ${v.nextStopName}`,
-          { direction: "top" },
-        )
-        .on("click", () => {
-          setSelectedVehicleRef(v.ref);
-          mapRef.current?.setView([v.lat, v.lon], 16, { animate: true });
-        });
-      void marker;
-    }
-  }, [vehicles, activeVehicle, mapReady, selectedLine]);
+      const arrowDeg = typeof v.bearing === "number" ? Math.round(v.bearing) : 0;
+      const showArrow = typeof v.bearing === "number";
 
+      const iconHtml = `<div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
+        <div style="position:relative;display:flex;align-items:center;justify-content:center;">
+          <span class="rp-bus-radar-ring" style="position:absolute;width:36px;height:36px;border-radius:999px;background:rgba(34,197,94,0.45);pointer-events:none;"></span>
+          <div style="position:relative;display:inline-flex;align-items:center;gap:5px;background:${isSelected ? "#111827" : "#F5C518"};color:${isSelected ? "#F5C518" : "#111827"};font-weight:900;font-size:12px;padding:5px 10px;border-radius:999px;border:2.5px solid #111827;box-shadow:0 6px 16px rgba(0,0,0,0.34);white-space:nowrap;">
+            <span style="width:8px;height:8px;border-radius:999px;background:#22C55E;box-shadow:0 0 0 2px rgba(34,197,94,0.35);display:inline-block;"></span>
+            <span>🚌 ${selectedLine}</span>
+            ${showArrow ? `<span style="display:inline-block;transform:rotate(${arrowDeg}deg);font-size:11px;line-height:1;">▲</span>` : ""}
+            <span style="opacity:0.35">|</span>
+            <span dir="ltr">${speedBadge}</span>
+          </div>
+        </div>
+        <div dir="ltr" style="margin-top:2px;background:#FACC15;color:#111827;font-family:monospace;font-weight:900;font-size:10px;padding:1px 6px;border-radius:4px;border:1.5px solid #111827;box-shadow:0 2px 5px rgba(0,0,0,0.25);white-space:nowrap;">
+          IL ${v.plateFormatted}
+        </div>
+      </div>`;
+
+      const busIcon = Lf.divIcon({
+        className: "",
+        html: iconHtml,
+        iconSize: [128, 52],
+        iconAnchor: [64, 26],
+      });
+
+      const busPopupHtml = `<div dir="rtl" style="padding:10px 12px;text-align:right;font-family:inherit;color:#111827;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+          <span style="display:inline-flex;align-items:center;gap:4px;background:#DCFCE7;color:#15803D;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;">🟢 بث مباشر GPS</span>
+          <span dir="ltr" style="background:#FACC15;color:#111827;font-family:monospace;font-size:11px;font-weight:900;padding:1px 6px;border-radius:4px;border:1px solid #111827;">IL ${v.plateFormatted}</span>
+        </div>
+        <div style="font-size:13px;font-weight:900;margin-bottom:6px;">حافلة خط ${selectedLine} · غاليم</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;margin-bottom:6px;">
+          <div style="background:#F9FAFB;padding:5px 7px;border-radius:8px;border:1px solid #E5E7EB;">
+            <div style="color:#6B7280;font-size:10px;">السرعة الحالية</div>
+            <div style="font-weight:900;">${speedBadge}</div>
+          </div>
+          <div style="background:#F9FAFB;padding:5px 7px;border-radius:8px;border:1px solid #E5E7EB;">
+            <div style="color:#6B7280;font-size:10px;">الاتجاه</div>
+            <div style="font-weight:900;">${v.compassAr}</div>
+          </div>
+        </div>
+        <div style="background:#FEF9C3;border:1px solid #FDE047;border-radius:8px;padding:6px 8px;font-size:11px;">
+          <div style="color:#854D0E;font-size:10px;font-weight:800;">المحطة القادمة:</div>
+          <div style="font-weight:900;color:#111827;">${v.nextStopName}</div>
+          <div style="color:#713F12;font-weight:700;margin-top:2px;">
+            ${v.distToNextStopM !== null ? `يبعد ${v.distToNextStopM} م` : ""}${v.etaMinutes !== null ? ` · الوصول خلال ~${v.etaMinutes} د` : ""}
+          </div>
+        </div>
+        <div style="margin-top:6px;font-size:10px;color:#6B7280;font-weight:700;">آخر إشارة قبل ${v.signalAgeSec} ثانية</div>
+      </div>`;
+
+      const existing = busMarkersRef.current.get(v.ref);
+      if (existing) {
+        existing.marker.setIcon(busIcon);
+        existing.marker.setZIndexOffset(isSelected ? 2200 : 1200);
+        existing.marker.setPopupContent(busPopupHtml);
+        const fromLat = existing.lat;
+        const fromLon = existing.lon;
+        const toLat = v.lat;
+        const toLon = v.lon;
+        if (Math.abs(fromLat - toLat) > 0.00001 || Math.abs(fromLon - toLon) > 0.00001) {
+          if (existing.rafId) cancelAnimationFrame(existing.rafId);
+          const startTs = performance.now();
+          const durationMs = 1500;
+          const step = (nowTs: number) => {
+            const p = Math.min(1, (nowTs - startTs) / durationMs);
+            const ease = 1 - Math.pow(1 - p, 3);
+            const curLat = fromLat + (toLat - fromLat) * ease;
+            const curLon = fromLon + (toLon - fromLon) * ease;
+            existing.marker.setLatLng([curLat, curLon]);
+            existing.lat = curLat;
+            existing.lon = curLon;
+            if (p < 1) {
+              existing.rafId = requestAnimationFrame(step);
+            } else {
+              existing.rafId = undefined;
+            }
+          };
+          existing.rafId = requestAnimationFrame(step);
+        }
+      } else {
+        const marker = Lf.marker([v.lat, v.lon], {
+          icon: busIcon,
+          zIndexOffset: isSelected ? 2200 : 1200,
+        })
+          .addTo(layer)
+          .bindTooltip(
+            `خط ${selectedLine} · لوحة ${v.plateFormatted} · ${speedBadge} · القادمة: ${v.nextStopName}`,
+            { direction: "top", offset: [0, -18] },
+          )
+          .bindPopup(busPopupHtml, { className: "rp-bus-popup", maxWidth: 290 })
+          .on("click", () => {
+            setSelectedVehicleRef(v.ref);
+            mapRef.current?.setView([v.lat, v.lon], 16, { animate: true });
+          });
+        busMarkersRef.current.set(v.ref, { marker, lat: v.lat, lon: v.lon });
+      }
+
+      if (followBus && isSelected && mapRef.current) {
+        mapRef.current.panTo([v.lat, v.lon], { animate: true, duration: 1.2 });
+      }
+    }
+  }, [vehicles, activeVehicle, mapReady, selectedLine, followBus]);
   // Fetch arrivals for the currently selected stop
   const loadStopArrivals = useCallback(async (stopCode: string) => {
     if (!stopCode) return;
@@ -902,6 +1110,27 @@ function BusesPage() {
             </div>
 
             <div className="flex items-center gap-1.5">
+              {vehicles.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !followBus;
+                    setFollowBus(next);
+                    if (next && activeVehicle && mapRef.current) {
+                      mapRef.current.setView([activeVehicle.lat, activeVehicle.lon], 16, { animate: true });
+                    }
+                  }}
+                  className={
+                    followBus
+                      ? "inline-flex items-center gap-1 rounded-xl bg-[#16A34A] px-2.5 py-1.5 text-xs font-extrabold text-white shadow-2xs"
+                      : "btn btn-ghost px-2.5 py-1.5 text-xs"
+                  }
+                  title={tr("تتبّع حركة الحافلة تلقائياً على الخريطة")}
+                >
+                  <Radio className={`size-3.5 ${followBus ? "animate-pulse" : ""}`} aria-hidden />
+                  {followBus ? tr("جاري التتبّع") : tr("تتبّع الحافلة")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={locateMe}

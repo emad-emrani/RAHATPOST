@@ -4,7 +4,12 @@ import type { Arrival, ArrivalsResult } from "./types";
  * Real-time arrivals per stop from curlbus.app's public JSON API, which relays the
  * Ministry of Transport SIRI-SM feed. Cached ~30 s per stop to stay light on it.
  */
-const TTL_MS = 30_000;
+const TTL_MS = 20_000;
+const VISITS_TTL_MS = 8_000;
+
+function normalizeLineName(name: string | undefined): string {
+  return String(name ?? "").replace("א", "أ").replace("ב", "ب");
+}
 const TIMEOUT_MS = 6_000;
 const LIVE_WINDOW_MS = 3 * 60_000;
 const cache = new Map<string, { at: number; result: ArrivalsResult }>();
@@ -45,7 +50,7 @@ export async function loadArrivals(stop: string): Promise<ArrivalsResult> {
         const recorded = parseTime(v.timestamp);
         const name = v.static_info?.route?.destination?.name;
         return {
-          line: String(v.line_name ?? ""),
+          line: normalizeLineName(v.line_name),
           operator: String(v.operator_id ?? ""),
           destination: name?.AR || name?.HE || "",
           eta: Number.isNaN(eta) ? "" : new Date(eta).toISOString(),
@@ -89,7 +94,7 @@ type CurlbusVisitFull = CurlbusVisit & {
 
 async function stopVisits(stop: string): Promise<CurlbusVisitFull[]> {
   const hit = visitsCache.get(stop);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.visits;
+  if (hit && Date.now() - hit.at < VISITS_TTL_MS) return hit.visits;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -127,7 +132,7 @@ export async function loadVehicles(
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
     for (const v of r.value) {
-      if (String(v.line_name) !== line || v.operator_id !== "23" || !v.location || !v.vehicle_ref)
+      if (normalizeLineName(v.line_name) !== normalizeLineName(line) || v.operator_id !== "23" || !v.location || !v.vehicle_ref)
         continue;
       const lat = Number(v.location.lat);
       const lon = Number(v.location.lon);
@@ -175,7 +180,7 @@ export async function loadStopLive(stop: string): Promise<StopLive> {
       const fresh = !Number.isNaN(recorded) && now - recorded <= POSITION_MAX_AGE_MS;
       const hasPos = Boolean(v.location) && Number.isFinite(lat) && Number.isFinite(lon) && fresh;
       arrivals.push({
-        line: String(v.line_name ?? ""),
+        line: normalizeLineName(v.line_name),
         operator: String(v.operator_id ?? ""),
         destination: name?.AR || name?.HE || "",
         eta: new Date(eta).toISOString(),
@@ -185,7 +190,7 @@ export async function loadStopLive(stop: string): Promise<StopLive> {
       if (hasPos && v.vehicle_ref)
         vehicles.push({
           ref: v.vehicle_ref,
-          line: String(v.line_name ?? ""),
+          line: normalizeLineName(v.line_name),
           dir: String(v.direction_id ?? ""),
           lat,
           lon,
