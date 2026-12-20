@@ -40,13 +40,11 @@ export function normalizeAdMobUnitId(
   const trimmed = String(raw ?? "").trim();
   if (!trimmed) return fallback;
 
-  // Bare numeric unit ID pasted by admin -> attach publisher prefix
   if (/^\d{8,16}$/.test(trimmed)) {
     if (LEGACY_PLACEHOLDER_UNIT_NUMS.has(trimmed)) return fallback;
     return `ca-app-pub-3208893837455367/${trimmed}`;
   }
 
-  // Accidental App ID (~ instead of /) pasted into a unit field -> heal to fallback unit
   if (/^ca-app-pub-\d{10,20}~\d{6,16}$/.test(trimmed)) {
     return fallback;
   }
@@ -161,12 +159,6 @@ export const getNativePlatform = (): "ios" | "android" => {
   return "android";
 };
 
-/**
- * Resolves the native AdMob plugin reliably across Capacitor 6/7 remote WebViews (https://rahatpost.com):
- * 1. window.Capacitor.Plugins.AdMob
- * 2. window.Capacitor.registerPlugin("AdMob")
- * 3. @capacitor-community/admob imported proxy
- */
 let cachedBridgePlugin: NativeAdMobBridge | null = null;
 
 function getAdMobBridge(): NativeAdMobBridge | null {
@@ -200,9 +192,12 @@ function getAdMobBridge(): NativeAdMobBridge | null {
 let isInitialized = false;
 let initPromise: Promise<void> | null = null;
 let listenersAttached = false;
+let resizeListenerAttached = false;
 let isBannerVisible = false;
 let activeBannerAdId = "";
 let activeBannerPos: "b" | "t" = "b";
+let lastKnownBannerHeightPx = 0;
+let hasExplicitSdkBannerSize = false;
 let bannerPromise: Promise<void> | null = null;
 
 let isInterstitialReady = false;
@@ -218,6 +213,53 @@ let lastOpenedArticleSlug = "";
 let sectionNavCount = 0;
 
 const DEFAULT_COOLDOWN_MS = 90_000;
+
+/**
+ * Estimates Google Anchored Adaptive Banner height (~15.6% of viewport width, clamped 52..72px)
+ * before the native SDK emits `bannerAdSizeChanged`, ensuring zero overlap flicker with the Bottom Bar.
+ */
+function estimateAdaptiveBannerHeightPx(): number {
+  if (typeof window === "undefined") return 61;
+  const vw = Math.max(320, window.innerWidth || 390);
+  return Math.max(52, Math.min(72, Math.round(vw * 0.156)));
+}
+
+/**
+ * Updates CSS custom properties on `:root` (`--rp-admob-banner-offset` / `--rp-admob-top-offset`)
+ * so the Bottom Navigation Bar (`#rp-global-bottom-bar`) sits cleanly right ABOVE the native AdMob banner
+ * on Android 11–16 (including edge-to-edge targetSdk 35+) and iOS 15–18 without covering any tabs.
+ */
+function setAdMobBannerLayoutOffset(heightCssPx: number, pos: "b" | "t"): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const cleanH = Math.max(0, Math.round(heightCssPx));
+  if (cleanH <= 0) {
+    root.removeAttribute("data-admob-pos");
+    root.style.setProperty("--rp-admob-banner-offset", "0px");
+    root.style.setProperty("--rp-admob-top-offset", "0px");
+    return;
+  }
+  if (pos === "t") {
+    root.setAttribute("data-admob-pos", "top");
+    root.style.setProperty("--rp-admob-banner-offset", "0px");
+    root.style.setProperty("--rp-admob-top-offset", `${cleanH}px`);
+  } else {
+    root.setAttribute("data-admob-pos", "bottom");
+    root.style.setProperty("--rp-admob-top-offset", "0px");
+    root.style.setProperty("--rp-admob-banner-offset", `${cleanH}px`);
+  }
+}
+
+function ensureWindowResizeHook(): void {
+  if (resizeListenerAttached || typeof window === "undefined") return;
+  resizeListenerAttached = true;
+  window.addEventListener("resize", () => {
+    if (!isBannerVisible) return;
+    if (!hasExplicitSdkBannerSize) {
+      setAdMobBannerLayoutOffset(estimateAdaptiveBannerHeightPx(), activeBannerPos);
+    }
+  });
+}
 
 export const getPlatformUnits = () => {
   const platform = getNativePlatform();
@@ -278,9 +320,54 @@ export const getPlatformUnits = () => {
 };
 
 function attachAdMobListeners(bridge: NativeAdMobBridge) {
+  ensureWindowResizeHook();
   if (listenersAttached || typeof bridge.addListener !== "function") return;
   listenersAttached = true;
-  const onDismissed = () => {
+
+  const onBannerSizeChanged = (rawInfo: unknown) => {
+    const info = (rawInfo && typeof rawInfo === "object" ? rawInfo : {}) as {
+      width?: number;
+      height?: number;
+    };
+    const rawH = Number(info.height ?? 0);
+    const rawW = Number(info.width ?? 0);
+    if (!Number.isFinite(rawH) || rawH <= 0) {
+      if (!isBannerVisible) setAdMobBannerLayoutOffset(0, activeBannerPos);
+      return;
+    }
+    let cssH = rawH;
+    if (typeof window !== "undefined") {
+      const vw = window.innerWidth || 390;
+      const dpr = window.devicePixelRatio || 1;
+      // Convert physical pixels to CSS pixels only if reported dimensions exceed logical viewport width
+      if (dpr > 1.2 && (rawW > vw * 1.4 || rawH > 135)) {
+        cssH = Math.round(rawH / dpr);
+      }
+    }
+    hasExplicitSdkBannerSize = true;
+    lastKnownBannerHeightPx = Math.max(50, Math.min(115, Math.round(cssH)));
+    if (isBannerVisible) {
+      setAdMobBannerLayoutOffset(lastKnownBannerHeightPx, activeBannerPos);
+    }
+  };
+
+  const onBannerLoaded = () => {
+    if (isBannerVisible) {
+      setAdMobBannerLayoutOffset(
+        lastKnownBannerHeightPx || estimateAdaptiveBannerHeightPx(),
+        activeBannerPos,
+      );
+    }
+  };
+
+  const onBannerFailed = () => {
+    if (!lastKnownBannerHeightPx) {
+      isBannerVisible = false;
+      setAdMobBannerLayoutOffset(0, activeBannerPos);
+    }
+  };
+
+  const onInterstitialDismissed = () => {
     isInterstitialReady = false;
     showingInterstitial = false;
     lastInterstitialTime = Date.now();
@@ -288,15 +375,23 @@ function attachAdMobListeners(bridge: NativeAdMobBridge) {
       void prepareInterstitial();
     }, 3500);
   };
-  const onFailed = () => {
+
+  const onInterstitialFailed = () => {
     isInterstitialReady = false;
     showingInterstitial = false;
   };
+
   try {
-    bridge.addListener("interstitialAdDismissed", onDismissed);
-    bridge.addListener("onInterstitialAdDismissed", onDismissed);
-    bridge.addListener("interstitialAdFailedToLoad", onFailed);
-    bridge.addListener("interstitialAdFailedToShow", onFailed);
+    bridge.addListener("bannerAdSizeChanged", onBannerSizeChanged);
+    bridge.addListener("onBannerAdSizeChanged", onBannerSizeChanged);
+    bridge.addListener("bannerAdLoaded", onBannerLoaded);
+    bridge.addListener("onBannerAdLoaded", onBannerLoaded);
+    bridge.addListener("bannerAdFailedToLoad", onBannerFailed);
+    bridge.addListener("onBannerAdFailedToLoad", onBannerFailed);
+    bridge.addListener("interstitialAdDismissed", onInterstitialDismissed);
+    bridge.addListener("onInterstitialAdDismissed", onInterstitialDismissed);
+    bridge.addListener("interstitialAdFailedToLoad", onInterstitialFailed);
+    bridge.addListener("interstitialAdFailedToShow", onInterstitialFailed);
   } catch {
     /* optional event hooks */
   }
@@ -344,7 +439,8 @@ export const initAdMob = async (): Promise<void> => {
 };
 
 /**
- * إظهار البانر المتكيف (Adaptive Banner) أعلى أو أسفل الشاشة مع مراعاة الشريط السفلي (58px)
+ * إظهار البانر المتكيف (Adaptive Banner) عند حافة الشاشة (margin: 0) مع رفع البار السفلي فوقه تلقائياً
+ * عبر `--rp-admob-banner-offset` لضمان عدم تغطية شريط التنقل السفلي على جميع أجهزة Android وiOS.
  */
 export const showBanner = async (opts?: {
   adId?: string;
@@ -358,6 +454,7 @@ export const showBanner = async (opts?: {
   const units = getPlatformUnits();
   if (!units.enabled || !units.bannerEnabled || !units.allowAdsOnPage) {
     if (isBannerVisible) await removeBanner();
+    else setAdMobBannerLayoutOffset(0, activeBannerPos);
     return;
   }
 
@@ -370,6 +467,10 @@ export const showBanner = async (opts?: {
     activeBannerAdId === targetAdId &&
     activeBannerPos === targetPos
   ) {
+    setAdMobBannerLayoutOffset(
+      lastKnownBannerHeightPx || estimateAdaptiveBannerHeightPx(),
+      targetPos,
+    );
     return;
   }
 
@@ -379,26 +480,40 @@ export const showBanner = async (opts?: {
     try {
       if (!isInitialized) {
         await initAdMob();
+      } else {
+        attachAdMobListeners(bridge);
       }
-      if (isBannerVisible && (activeBannerAdId !== targetAdId || activeBannerPos !== targetPos || opts?.forceRefresh)) {
+
+      if (
+        isBannerVisible &&
+        (activeBannerAdId !== targetAdId || activeBannerPos !== targetPos || opts?.forceRefresh)
+      ) {
         await bridge.removeBanner().catch(() => {});
         isBannerVisible = false;
       }
+
+      activeBannerAdId = targetAdId;
+      activeBannerPos = targetPos;
 
       await bridge.showBanner({
         adId: targetAdId,
         adSize: BannerAdSize.ADAPTIVE_BANNER,
         position:
           targetPos === "t" ? BannerAdPosition.TOP_CENTER : BannerAdPosition.BOTTOM_CENTER,
-        margin: targetPos === "b" ? 58 : 0,
+        margin: 0,
         isTesting: units.isTesting,
       });
 
       isBannerVisible = true;
-      activeBannerAdId = targetAdId;
-      activeBannerPos = targetPos;
+      setAdMobBannerLayoutOffset(
+        lastKnownBannerHeightPx || estimateAdaptiveBannerHeightPx(),
+        targetPos,
+      );
     } catch (error) {
       console.error("[AdMob] Show banner error:", error);
+      if (!isBannerVisible) {
+        setAdMobBannerLayoutOffset(0, targetPos);
+      }
     } finally {
       bannerPromise = null;
     }
@@ -408,7 +523,9 @@ export const showBanner = async (opts?: {
 };
 
 export const hideBanner = async (): Promise<void> => {
-  if (!isNativeApp() || !isBannerVisible) return;
+  if (!isNativeApp()) return;
+  setAdMobBannerLayoutOffset(0, activeBannerPos);
+  if (!isBannerVisible) return;
   const bridge = getAdMobBridge();
   if (!bridge) return;
   try {
@@ -427,6 +544,10 @@ export const resumeBanner = async (): Promise<void> => {
     if (typeof bridge.resumeBanner === "function") {
       await bridge.resumeBanner();
       isBannerVisible = true;
+      setAdMobBannerLayoutOffset(
+        lastKnownBannerHeightPx || estimateAdaptiveBannerHeightPx(),
+        activeBannerPos,
+      );
     } else {
       await showBanner();
     }
@@ -436,6 +557,7 @@ export const resumeBanner = async (): Promise<void> => {
 };
 
 export const removeBanner = async (): Promise<void> => {
+  setAdMobBannerLayoutOffset(0, activeBannerPos);
   if (!isNativeApp()) return;
   const bridge = getAdMobBridge();
   if (!bridge) return;
@@ -448,9 +570,6 @@ export const removeBanner = async (): Promise<void> => {
   }
 };
 
-/**
- * التحميل المسبق للإعلان المنبثق البيني (Popup Interstitial) في الخلفية ليكون جاهزاً فوراً دون تأخير
- */
 export const prepareInterstitial = async (overrideAdId?: string): Promise<boolean> => {
   if (!isNativeApp()) return false;
   const bridge = getAdMobBridge();
@@ -489,9 +608,6 @@ export const prepareInterstitial = async (overrideAdId?: string): Promise<boolea
   return prepareInterstitialPromise;
 };
 
-/**
- * عرض إعلان AdMob المنبثق الكامل (Popup / Interstitial) مع احترام الفاصل الزمني والتحميل المسبق التلقائي
- */
 export const showInterstitial = async (opts?: {
   adId?: string;
   ignoreCooldown?: boolean;
@@ -528,7 +644,6 @@ export const showInterstitial = async (opts?: {
     showingInterstitial = false;
     lastInterstitialTime = Date.now();
 
-    // تحميل الإعلان المنبثق التالي مسبقاً في الخلفية
     setTimeout(() => {
       void prepareInterstitial();
     }, 4000);
@@ -545,11 +660,6 @@ export const showInterstitial = async (opts?: {
   }
 };
 
-/**
- * يُستدعى تلقائياً عند فتح أي صفحة خبر (/news/$slug أو /israel-news/$slug):
- * 1. يتأكد من تفعيل وتحديث بانر AdMob داخل الخبر
- * 2. يعرض إعلان AdMob المنبثق (Popup Interstitial) إذا كان مفعلاً في اللوحة ومضى الفاصل الزمني
- */
 export const notifyArticleOpened = async (articleSlug: string): Promise<void> => {
   if (!isNativeApp() || !articleSlug) return;
   const units = getPlatformUnits();
@@ -568,7 +678,6 @@ export const notifyArticleOpened = async (articleSlug: string): Promise<void> =>
     units.popupOnArticleOpen &&
     articleOpenCount % units.popupArticleEveryN === 0
   ) {
-    // نمنح صفحة الخبر 650ms لتظهر صورتها وعنوانها بسلاسة قبل عرض المنبثق الجاهز مسبقاً
     setTimeout(() => {
       void showInterstitial();
     }, 650);
@@ -577,9 +686,6 @@ export const notifyArticleOpened = async (articleSlug: string): Promise<void> =>
   }
 };
 
-/**
- * مزامنة شاملة من GoogleMobileAdsBridge في جذر التطبيق (__root.tsx) عند بدء التشغيل وعند التنقل
- */
 export const syncMobileAdsRuntime = async (
   liveConfig: LiveRuntimeAdmob,
   pathname: string,
@@ -592,6 +698,7 @@ export const syncMobileAdsRuntime = async (
   const units = getPlatformUnits();
   if (!units.enabled || !units.allowAdsOnPage) {
     if (isBannerVisible) await removeBanner();
+    else setAdMobBannerLayoutOffset(0, activeBannerPos);
     return;
   }
 
@@ -601,13 +708,13 @@ export const syncMobileAdsRuntime = async (
     await showBanner({ adId: units.bannerId, pos: units.pos });
   } else if (isBannerVisible) {
     await removeBanner();
+  } else {
+    setAdMobBannerLayoutOffset(0, activeBannerPos);
   }
 
-  // التحميل المسبق الفوري للإعلان المنبثق في الخلفية فور تشغيل التطبيق
   if (units.interstitialEnabled) {
     void prepareInterstitial(units.interstitialId);
 
-    // 1. إعلان AdMob منبثق عند فتح التطبيق (مرة واحدة في الجلسة بعد اكتمال الواجهة وATT)
     if (units.popupOnLaunch && !launchPopupScheduled && !launchPopupShown) {
       launchPopupScheduled = true;
       setTimeout(() => {
@@ -618,7 +725,6 @@ export const syncMobileAdsRuntime = async (
       }, units.popupLaunchDelaySec * 1000);
     }
 
-    // 2. إعلان AdMob منبثق عند التنقل بين أقسام الأخبار والباصات والدليل
     const isDetailArticle = /^\/(news|israel-news)\/[^/]+/.test(pathname);
     if (
       !isDetailArticle &&

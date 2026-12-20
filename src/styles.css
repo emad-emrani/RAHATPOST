@@ -1220,3 +1220,47 @@ ins.adsbygoogle:empty {
   margin: 0 !important;
   padding: 0 !important;
 }
+
+/* BEGIN_ADMOB_BOTTOM_BAR_OFFSET */
+:root {
+  --rp-admob-banner-offset: 0px;
+  --rp-admob-top-offset: 0px;
+}
+
+/* Lift Bottom Navigation Bar cleanly above native AdMob bottom banner in Android & iOS apps */
+html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-0,
+html[data-admob-pos="bottom"] nav.custom-botbar.bottom-0,
+html[data-admob-pos="bottom"] nav.edge-t.fixed.bottom-0 {
+  bottom: var(--rp-admob-banner-offset, 0px) !important;
+  padding-bottom: 0px !important;
+  border-bottom: 1px solid var(--color-line, rgba(15, 23, 42, 0.12)) !important;
+}
+
+html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-2,
+html[data-admob-pos="bottom"] nav.custom-botbar.bottom-2 {
+  bottom: calc(var(--rp-admob-banner-offset, 0px) + 0.5rem) !important;
+}
+
+html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-3,
+html[data-admob-pos="bottom"] nav.custom-botbar.bottom-3 {
+  bottom: calc(var(--rp-admob-banner-offset, 0px) + 0.75rem) !important;
+}
+
+/* Reserve extra bottom scroll space so page cards & footer scroll completely above both the raised Bottom Bar and AdMob Banner */
+@media (max-width: 767px) {
+  html[data-admob-pos="bottom"] footer {
+    padding-bottom: calc(7.5rem + var(--rp-admob-banner-offset, 0px)) !important;
+  }
+  html[data-admob-pos="bottom"] body {
+    padding-bottom: var(--rp-admob-banner-offset, 0px);
+  }
+}
+
+/* Top AdMob Banner mode: shift sticky header & body down cleanly */
+html[data-admob-pos="top"] body {
+  padding-top: var(--rp-admob-top-offset, 0px) !important;
+}
+html[data-admob-pos="top"] header.sticky.top-0 {
+  top: var(--rp-admob-top-offset, 0px) !important;
+}
+/* END_ADMOB_BOTTOM_BAR_OFFSET */

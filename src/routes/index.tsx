@@ -3519,7 +3519,7 @@ function CustomBottomBar() {
           backgroundColor: customCfg.bg,
           color: customCfg.fg,
           borderRadius: `${customCfg.r}px`,
-          bottom: `${customCfg.m}px`,
+          bottom: `calc(var(--rp-admob-banner-offset, 0px) + ${customCfg.m}px)`,
           left: customCfg.m > 0 ? `${customCfg.m}px` : "0px",
           right: customCfg.m > 0 ? `${customCfg.m}px` : "0px",
         }
