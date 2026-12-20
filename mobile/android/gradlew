@@ -117,6 +117,17 @@ esac
 
 CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
 
+# BEGIN_GOOGLE_MAVEN_MIRROR
+if [ -f "$APP_HOME/gradle/maven_central_mirror.gradle" ]; then
+    if [ -n "${GRADLE_USER_HOME:-}" ]; then
+        mkdir -p "$GRADLE_USER_HOME/init.d" 2>/dev/null && cp "$APP_HOME/gradle/maven_central_mirror.gradle" "$GRADLE_USER_HOME/init.d/maven_central_mirror.gradle" 2>/dev/null || true
+    fi
+    if [ -n "${HOME:-}" ]; then
+        mkdir -p "$HOME/.gradle/init.d" 2>/dev/null && cp "$APP_HOME/gradle/maven_central_mirror.gradle" "$HOME/.gradle/init.d/maven_central_mirror.gradle" 2>/dev/null || true
+    fi
+fi
+# END_GOOGLE_MAVEN_MIRROR
+
 
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then
