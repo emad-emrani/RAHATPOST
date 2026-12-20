@@ -1,3 +1,5 @@
+import { normalizeAdMobUnitId } from "@/services/admobService";
+import type { LocalBannerAd } from "@/components/admin/types";
 import { EXACT_HOMEPAGE_SECTIONS, INITIAL_ADMIN_DATA } from "@/data/mockData";
 import { adminListSections, adminSaveSection } from "@/lib/news/auto-admin";
 import type {
@@ -54,6 +56,51 @@ function fromBase64Url<T>(b64u: string): T | null {
   } catch {
     return null;
   }
+}
+
+
+function healAdmobState(admob: AdsManagementConfig["admob"]): AdsManagementConfig["admob"] {
+  const fixPlat = (p: AdsManagementConfig["admob"]["android"]) => ({
+    ...p,
+    appId: /^ca-app-pub-\d{10,20}~\d{6,16}$/.test(String(p.appId ?? "").trim())
+      ? String(p.appId).trim()
+      : "ca-app-pub-3208893837455367~8886366535",
+    bannerId: normalizeAdMobUnitId(p.bannerId, "banner"),
+    interstitialId: normalizeAdMobUnitId(p.interstitialId, "interstitial"),
+    nativeId: normalizeAdMobUnitId(p.nativeId, "banner"),
+  });
+  return {
+    ...admob,
+    interstitialCooldownSec:
+      typeof admob.interstitialCooldownSec === "number" && admob.interstitialCooldownSec >= 30
+        ? admob.interstitialCooldownSec
+        : 90,
+    popupOnLaunch: admob.popupOnLaunch !== false,
+    popupLaunchDelaySec:
+      typeof admob.popupLaunchDelaySec === "number"
+        ? Math.min(30, Math.max(2, admob.popupLaunchDelaySec))
+        : 4,
+    popupOnArticleOpen: admob.popupOnArticleOpen !== false,
+    popupArticleEveryN:
+      typeof admob.popupArticleEveryN === "number"
+        ? Math.min(10, Math.max(1, admob.popupArticleEveryN))
+        : 1,
+    popupOnSectionNav: admob.popupOnSectionNav !== false,
+    inArticleBannerEnabled: admob.inArticleBannerEnabled !== false,
+    android: fixPlat(admob.android),
+    ios: fixPlat(admob.ios),
+    betweenSectionSlots: (admob.betweenSectionSlots ?? []).map((s) => ({
+      ...s,
+      androidUnitId: normalizeAdMobUnitId(
+        s.androidUnitId,
+        s.adFormat === "interstitial_trigger" ? "interstitial" : "banner",
+      ),
+      iosUnitId: normalizeAdMobUnitId(
+        s.iosUnitId,
+        s.adFormat === "interstitial_trigger" ? "interstitial" : "banner",
+      ),
+    })),
+  };
 }
 
 export async function callAdminServerRpc<T = Record<string, unknown>>(
@@ -236,6 +283,20 @@ export async function loadAdminDashboardState(): Promise<{
             android: { ...base.ads.admob.android, ...decodedAdmob.android },
             ios: { ...base.ads.admob.ios, ...decodedAdmob.ios },
           };
+        }
+      }
+      base.ads.admob = healAdmobState(base.ads.admob);
+
+      // Load live Local Banners from quickLinks `locbancfg` if present
+      const locBanItem = (st.quickLinks ?? []).find((q) => q.id === "locbancfg");
+      if (locBanItem?.subtitle) {
+        const decodedBans = fromBase64Url<LocalBannerAd[]>(locBanItem.subtitle);
+        if (Array.isArray(decodedBans) && decodedBans.length > 0) {
+          const byId = new Map(base.ads.localBanners.map((b) => [b.id, b]));
+          for (const lb of decodedBans) {
+            if (lb?.id) byId.set(lb.id, lb);
+          }
+          base.ads.localBanners = [...byId.values()];
         }
       }
 
@@ -431,6 +492,7 @@ export async function loadAdminDashboardState(): Promise<{
       }
     }
 
+    base.ads.admob = healAdmobState(base.ads.admob);
     return { state: base, source: connectedToServer ? "server" : "local" };
   } catch {
     return { state: base, source: "local" };
@@ -592,12 +654,13 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
             };
           }
 
-          // Encode complete Android & iOS AdMob configuration into `admobcfg` so Capacitor apps apply it live!
-          const admobEncoded = toBase64Url(JSON.stringify(state.ads.admob));
+          // Encode healed Android & iOS AdMob configuration into `admobcfg` so Capacitor apps apply it live!
+          const cleanAdmob = healAdmobState(state.ads.admob);
+          const admobEncoded = toBase64Url(JSON.stringify(cleanAdmob));
           const admobEntry = {
             id: "admobcfg",
-            title: state.ads.admob.publisherId || "pub-3208893837455367",
-            subtitle: admobEncoded,
+            title: cleanAdmob.publisherId || "pub-3208893837455367",
+            subtitle: admobEncoded.slice(0, 3950),
             url: "/__admob",
             emoji: "",
           };
@@ -606,6 +669,27 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
             ql[admobIdx] = admobEntry;
           } else {
             ql = [...ql, admobEntry];
+          }
+
+          // Encode active Local Sponsor Banners into `locbancfg` so Website & Mobile Apps render them live!
+          const activeLocalBanners = (state.ads.localBanners ?? [])
+            .filter((b) => b.enabled && b.imageUrl && !b.imageUrl.startsWith("data:"))
+            .slice(0, 12);
+          const locBanEncoded = toBase64Url(JSON.stringify(activeLocalBanners));
+          if (locBanEncoded.length <= 3900) {
+            const locEntry = {
+              id: "locbancfg",
+              title: "localbanners",
+              subtitle: locBanEncoded,
+              url: "/__lban",
+              emoji: "",
+            };
+            const locIdx = ql.findIndex((q) => q.id === "locbancfg");
+            if (locIdx !== -1) {
+              ql[locIdx] = locEntry;
+            } else {
+              ql = [...ql, locEntry];
+            }
           }
 
           // Sync dirhubcfg home:1 / home:0

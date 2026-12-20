@@ -16,9 +16,7 @@ def addFallback = { RepositoryHandler repositories ->
 def toMirror = { RepositoryHandler repositories ->
     def hasFallback = false
     repositories.all { repository ->
-        if (repository.name == fallback) {
-            return
-        }
+        if (repository.name == fallback) { return }
         if (repository instanceof MavenArtifactRepository) {
             def url = repository.url.toString()
             if (url =~ central) {

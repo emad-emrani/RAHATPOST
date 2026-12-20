@@ -1,3 +1,4 @@
+import { ArticleAdsSlot } from "@/components/ArticleAdsSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Maximize2, Minimize2, RefreshCw, X, ZoomIn } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -479,6 +480,8 @@ function IsraelArticlePage() {
             </button>
           </div>
 
+          <ArticleAdsSlot articleSlug={`il-${article.slug}`} position="mid" />
+
           {/* Extracted Article Videos from Feed / Publisher Page */}
           {extraVideos.length > 0 ? (
             <div className="mt-6 space-y-4">
@@ -607,6 +610,7 @@ function IsraelArticlePage() {
         />
       ) : null}
 
+      <ArticleAdsSlot articleSlug={`il-${article.slug}`} position="bottom" />
       <Comments key={article.slug} articleKey={`israel-news/${article.slug}`} />
       {related.length > 0 ? (
         <>

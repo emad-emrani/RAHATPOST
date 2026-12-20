@@ -1,3 +1,5 @@
+import { isNativeApp as isCapNativeApp } from "@/services/admobService";
+import { LocalBannerSlot } from "@/components/ArticleAdsSlot";
 import { BetweenSectionAdMobSlot } from "@/components/BetweenSectionAdMobSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DirectoryHomeCompactWidget } from "@/components/DirectoryProCard";
@@ -618,6 +620,7 @@ function Home() {
             <NewsUnavailable />
           )}
         </section>
+        <LocalBannerSlot placement="home_between_sections" />
         <AdSlots placement="home" />
       </>
     ),
@@ -867,6 +870,7 @@ function Home() {
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-8 xl:col-span-9">
           <h1 className="sr-only">{tr("رهط بوست: أخبار وخدمات رهط والنقب")}</h1>
           <AlertsBanner alerts={board.alerts} />
+          <LocalBannerSlot placement="home_top" />
           {breaking ? (
             <Link
               to="/news/$slug"
@@ -975,7 +979,8 @@ function Home() {
             </div>
           </div>
 
-          {/* Configured Sticky Sidebar AdSense Units */}
+          {/* Configured Sticky Sidebar AdSense & Local Sponsor Units */}
+          <LocalBannerSlot placement="sidebar_sticky" />
           {sidebarSlot1 ? (
             <AdBanner
               dataAdSlot={sidebarSlot1}
@@ -3315,7 +3320,8 @@ function AdBanner({
     };
   }, [client, dataAdSlot]);
 
-  if (!st.google?.adsenseEnabled || !client || unfilled) return null;
+  const isMobUnit = /^(8546954170|5439951244|6123987410|7291846321|6300978111)$/.test(String(dataAdSlot ?? "").trim());
+  if (!st.google?.adsenseEnabled || !client || unfilled || isMobUnit || isCapNativeApp()) return null;
 
   return (
     <aside

@@ -1,3 +1,4 @@
+import { isValidAdMobAppId, isValidAdMobUnitId, normalizeAdMobUnitId } from "@/services/admobService";
 import {
   CheckCircle2,
   Code2,
@@ -182,6 +183,7 @@ export function AdsModule({
             : "تم إنشاء وتفعيل الإعلان المنبثق على الموقع والتطبيقين",
         );
         setEditingPopup(null);
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("rp-popups-updated"));
         await loadPopups();
       } else {
         onNotify("تعذّر حفظ الإعلان المنبثق — تأكد من تسجيل دخول المدير العام");
@@ -204,6 +206,7 @@ export function AdsModule({
     setPopups((prev) => prev.map((x) => (x.id === p.id ? updated : x)));
     try {
       await adminSavePopup({ data: { id: p.id, data: updated } });
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("rp-popups-updated"));
       onNotify(enabled ? "تم تفعيل الإعلان المنبثق فوراً" : "تم إيقاف الإعلان المنبثق");
     } catch {
       /* optimistic update retained */
@@ -214,6 +217,7 @@ export function AdsModule({
     setPopups((prev) => prev.filter((x) => x.id !== id));
     try {
       await adminDeletePopup({ data: { id } });
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("rp-popups-updated"));
       onNotify("تم حذف الإعلان المنبثق");
     } catch {
       /* ignore */
@@ -383,7 +387,7 @@ export function AdsModule({
           <div className="rounded-xl border border-slate-200 bg-white p-3">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-black text-[#0F172A]">
-                3. الإعلان المدمج بين المحتوى (Native Unit)
+                3. وحدة الإعلان داخل الأخبار وبين المحتوى (In-Article / Inline AdMob)
               </span>
               <ToggleSwitch
                 checked={unit.nativeEnabled}
@@ -396,7 +400,7 @@ export function AdsModule({
               dir="ltr"
               value={unit.nativeId}
               onChange={(e) => updateAdMobPlatform(platform, { nativeId: e.target.value.trim() })}
-              placeholder="ca-app-pub-3208893837455367/6123987410"
+              placeholder="ca-app-pub-3208893837455367/8546954170"
               className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 font-mono text-xs"
             />
           </div>
@@ -491,6 +495,115 @@ export function AdsModule({
             </button>
           }
         >
+          {/* Quick Control Card for Mobile Apps AdMob Popup (إعلان AdMob المنبثق للتطبيقات) */}
+          <div className="mb-5 rounded-2xl border-2 border-[#FACC15] bg-gradient-to-l from-[#FEF9C3]/60 via-white to-[#F8FAFC] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#0F172A] text-[#FACC15]">
+                  <Smartphone className="size-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-xs font-black text-[#0F172A] sm:text-sm">
+                      إعلان AdMob المنبثق للتطبيقات (Popup / Interstitial — Android &amp; iOS)
+                    </h4>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-[10px] font-black text-emerald-800">
+                      مفعل ومحمّل مسبقاً
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-bold text-slate-600">
+                    يعرض نافذة إعلان AdMob بملء الشاشة تلقائياً عند فتح التطبيق وعند قراءة الأخبار في تطبيقي أندرويد وآيفون
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveSubTab("admob")}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F172A] hover:border-[#EAB308]"
+              >
+                معرّفات وحدات AdMob ←
+              </button>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <ToggleSwitch
+                  checked={
+                    config.admob.android.interstitialEnabled && config.admob.ios.interstitialEnabled
+                  }
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: {
+                        ...config.admob,
+                        android: { ...config.admob.android, interstitialEnabled: next },
+                        ios: { ...config.admob.ios, interstitialEnabled: next },
+                      },
+                    })
+                  }
+                  label="تفعيل منبثق AdMob"
+                  description="Android & iOS معاً"
+                  size="sm"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <ToggleSwitch
+                  checked={config.admob.popupOnLaunch !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, popupOnLaunch: next },
+                    })
+                  }
+                  label="منبثق عند فتح التطبيق"
+                  description={`بعد ${config.admob.popupLaunchDelaySec ?? 4} ثوانٍ من التشغيل`}
+                  size="sm"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <ToggleSwitch
+                  checked={config.admob.popupOnArticleOpen !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, popupOnArticleOpen: next },
+                    })
+                  }
+                  label="منبثق داخل الأخبار"
+                  description="يظهر عند فتح تفاصيل الخبر"
+                  size="sm"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <label className="mb-1 block text-[11px] font-extrabold text-[#0F172A]">
+                  الفاصل الزمني بين المنبثقات (ثانية)
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={900}
+                  step={15}
+                  dir="ltr"
+                  value={config.admob.interstitialCooldownSec || 90}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      admob: {
+                        ...config.admob,
+                        interstitialCooldownSec: Math.max(30, Number(e.target.value) || 90),
+                      },
+                    })
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs font-black text-[#0F172A]"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* Popup Editor Form */}
           {editingPopup ? (
             <div className="mb-5 rounded-2xl border-2 border-[#FACC15] bg-[#FEF9C3]/15 p-4 sm:p-5">
@@ -1337,6 +1450,185 @@ export function AdsModule({
             <span dir="ltr" className="font-mono text-[11px] font-black text-emerald-800">
               Publisher: {config.admob.publisherId}
             </span>
+          </div>
+
+          {/* Live AdMob Unit Health Verification & Popup / Inside-News Trigger Controls */}
+          <div className="mb-5 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+              <div>
+                <h4 className="text-xs font-black text-[#0F172A] sm:text-sm">
+                  فحص الوحدات والتحكم بإعلان AdMob المنبثق وإعلانات داخل الأخبار
+                </h4>
+                <p className="mt-0.5 text-[11px] font-bold text-slate-500">
+                  التحميل المسبق (Preload) مفعل تلقائياً لعرض المنبثق فوراً عند فتح التطبيق أو قراءة الأخبار دون تأخير
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 ${
+                    isValidAdMobAppId(config.admob.android.appId) &&
+                    isValidAdMobAppId(config.admob.ios.appId)
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  ✓ App ID سليم
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 ${
+                    isValidAdMobUnitId(normalizeAdMobUnitId(config.admob.android.bannerId, "banner")) &&
+                    isValidAdMobUnitId(normalizeAdMobUnitId(config.admob.ios.bannerId, "banner"))
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  ✓ وحدة البانر وداخل الأخبار نشطة
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 ${
+                    isValidAdMobUnitId(
+                      normalizeAdMobUnitId(config.admob.android.interstitialId, "interstitial"),
+                    ) &&
+                    isValidAdMobUnitId(
+                      normalizeAdMobUnitId(config.admob.ios.interstitialId, "interstitial"),
+                    )
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  ✓ وحدة المنبثق (Interstitial) نشطة
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <ToggleSwitch
+                  checked={config.admob.popupOnLaunch !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, popupOnLaunch: next },
+                    })
+                  }
+                  label="منبثق فتح التطبيق"
+                  description="عند تشغيل التطبيق"
+                  size="sm"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                  <span>التأخير (ث):</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    dir="ltr"
+                    value={config.admob.popupLaunchDelaySec ?? 4}
+                    onChange={(e) =>
+                      onChange({
+                        ...config,
+                        admob: {
+                          ...config.admob,
+                          popupLaunchDelaySec: Math.min(30, Math.max(2, Number(e.target.value) || 4)),
+                        },
+                      })
+                    }
+                    className="w-16 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-center font-mono text-xs font-black"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <ToggleSwitch
+                  checked={config.admob.popupOnArticleOpen !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, popupOnArticleOpen: next },
+                    })
+                  }
+                  label="منبثق داخل الأخبار"
+                  description="عند الدخول لصفحة الخبر"
+                  size="sm"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                  <span>كل عدد أخبار:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    dir="ltr"
+                    value={config.admob.popupArticleEveryN ?? 1}
+                    onChange={(e) =>
+                      onChange({
+                        ...config,
+                        admob: {
+                          ...config.admob,
+                          popupArticleEveryN: Math.min(10, Math.max(1, Number(e.target.value) || 1)),
+                        },
+                      })
+                    }
+                    className="w-16 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-center font-mono text-xs font-black"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <ToggleSwitch
+                  checked={config.admob.inArticleBannerEnabled !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, inArticleBannerEnabled: next },
+                    })
+                  }
+                  label="بانر داخل الأخبار"
+                  description="تحديث البانر بصفحة الخبر"
+                  size="sm"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <ToggleSwitch
+                  checked={config.admob.popupOnSectionNav !== false}
+                  onChange={(next) =>
+                    onChange({
+                      ...config,
+                      admob: { ...config.admob, popupOnSectionNav: next },
+                    })
+                  }
+                  label="منبثق تنقل الأقسام"
+                  description="الأخبار والباصات والدليل"
+                  size="sm"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <label className="mb-1 block text-[11px] font-extrabold text-[#0F172A]">
+                  الفاصل بين المنبثقات (ثانية)
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={900}
+                  step={15}
+                  dir="ltr"
+                  value={config.admob.interstitialCooldownSec || 90}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      admob: {
+                        ...config.admob,
+                        interstitialCooldownSec: Math.max(30, Number(e.target.value) || 90),
+                      },
+                    })
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 font-mono text-xs font-black text-[#0F172A]"
+                />
+                <p className="mt-1 text-[10px] font-bold text-slate-400">
+                  يمنع تكرار الإزعاج ويحمي الحساب
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

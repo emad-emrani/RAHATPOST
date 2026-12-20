@@ -265,6 +265,12 @@ export interface AdsManagementConfig {
     testMode: boolean;
     bannerPosition: "bottom" | "top";
     interstitialCooldownSec: number;
+    popupOnLaunch?: boolean;
+    popupLaunchDelaySec?: number;
+    popupOnArticleOpen?: boolean;
+    popupArticleEveryN?: number;
+    popupOnSectionNav?: boolean;
+    inArticleBannerEnabled?: boolean;
     android: AdMobPlatformConfig;
     ios: AdMobPlatformConfig;
     betweenSectionSlots: BetweenSectionAdMobSlot[];

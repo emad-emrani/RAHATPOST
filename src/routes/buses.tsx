@@ -1,3 +1,4 @@
+import { LocalBannerSlot } from "@/components/ArticleAdsSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -895,6 +896,7 @@ function BusesPage() {
 
   return (
     <Shell>
+      <LocalBannerSlot placement="buses_banner" className="mb-3" />
       {/* Header Bar — Quick Departures Board Style */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">

@@ -1,3 +1,4 @@
+import { AdSlots } from "@/components/google-services";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import {
@@ -40,8 +41,9 @@ function IsraelNewsPage() {
         <>
           <IsraelNewsLead item={lead} now={now} />
           <ul className="stack-list">
-            {rest.map((item) => (
+            {rest.map((item, idx) => (
               <li key={item.slug}>
+                {idx === 3 ? <div className="mb-3"><AdSlots placement="newsList" /></div> : null}
                 <IsraelNewsRow item={item} now={now} />
               </li>
             ))}

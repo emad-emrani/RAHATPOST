@@ -62,6 +62,6 @@ export function sanitizePopup(i: unknown): PopupData {
 export function pageOf(pathname: string): PopupPage {
   if (pathname === "/" || pathname === "") return "home";
   if (pathname.startsWith("/haraj")) return "haraj";
-  if (pathname.startsWith("/news")) return "news";
+  if (/^\/(news|israel-news|sports-news|tech-news)(\/|$)/.test(pathname)) return "news";
   return "all";
 }

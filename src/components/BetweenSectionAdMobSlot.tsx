@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSiteSettings } from "@/lib/site-settings/context";
 import type { BetweenSectionAdMobSlot as BetweenSlotConfig } from "@/components/admin/types";
+import {
+  getNativePlatform,
+  isNativeApp,
+  normalizeAdMobUnitId,
+  showBanner,
+  showInterstitial,
+} from "@/services/admobService";
 
 function decodeBase64UrlJson<T>(b64u: string): T | null {
   try {
@@ -27,47 +34,32 @@ function normSectionMatchKey(k: string): string {
     .toLowerCase();
 }
 
-let lastBetweenInterstitialMs = 0;
-
 function SingleBetweenAdMobTrigger({
   slot,
-  testMode,
   bannerPos,
 }: {
   slot: BetweenSlotConfig;
-  testMode: boolean;
   bannerPos: "bottom" | "top";
 }) {
   const triggerRef = useRef<HTMLDivElement>(null);
   const firedRef = useRef(false);
-  const [isNativePlatform, setIsNativePlatform] = useState(false);
+  const [nativeActive, setNativeActive] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const win = window as unknown as {
-      Capacitor?: {
-        isNativePlatform?: () => boolean;
-        getPlatform?: () => string;
-        Plugins?: {
-          AdMob?: {
-            showBanner?: (opts: Record<string, unknown>) => Promise<void>;
-            prepareInterstitial?: (opts: Record<string, unknown>) => Promise<void>;
-            showInterstitial?: () => Promise<void>;
-          };
-        };
-      };
-    };
+    const native = isNativeApp();
+    setNativeActive(native);
+    if (!native || !triggerRef.current) return;
 
-    const native = Boolean(win.Capacitor?.isNativePlatform?.());
-    setIsNativePlatform(native);
-    if (!native) return;
-
-    const platform = win.Capacitor?.getPlatform?.() === "ios" ? "ios" : "android";
+    const platform = getNativePlatform();
     const platformAllowed = platform === "ios" ? slot.iosEnabled : slot.androidEnabled;
-    const unitId = (platform === "ios" ? slot.iosUnitId : slot.androidUnitId)?.trim();
-    const admob = win.Capacitor?.Plugins?.AdMob;
+    const rawUnitId = platform === "ios" ? slot.iosUnitId : slot.androidUnitId;
+    if (!platformAllowed) return;
 
-    if (!platformAllowed || !unitId || !admob || !triggerRef.current) return;
+    const isPopupTrigger = slot.adFormat === "interstitial_trigger";
+    const safeUnitId = normalizeAdMobUnitId(
+      rawUnitId,
+      isPopupTrigger ? "interstitial" : "banner",
+    );
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -75,29 +67,13 @@ function SingleBetweenAdMobTrigger({
           if (!entry.isIntersecting || firedRef.current) continue;
           firedRef.current = true;
 
-          if (
-            slot.adFormat === "interstitial_trigger" &&
-            typeof admob.prepareInterstitial === "function" &&
-            typeof admob.showInterstitial === "function"
-          ) {
-            const now = Date.now();
-            if (now - lastBetweenInterstitialMs >= 180_000) {
-              lastBetweenInterstitialMs = now;
-              void admob
-                .prepareInterstitial({ adId: unitId, isTesting: testMode })
-                .then(() => admob.showInterstitial?.())
-                .catch(() => {});
-            }
-          } else if (typeof admob.showBanner === "function") {
-            void admob
-              .showBanner({
-                adId: unitId,
-                adSize: "ADAPTIVE_BANNER",
-                position: bannerPos === "top" ? "TOP_CENTER" : "BOTTOM_CENTER",
-                margin: bannerPos === "bottom" ? 56 : 0,
-                isTesting: testMode,
-              })
-              .catch(() => {});
+          if (isPopupTrigger) {
+            void showInterstitial({ adId: safeUnitId });
+          } else {
+            void showBanner({
+              adId: safeUnitId,
+              pos: bannerPos === "top" ? "t" : "b",
+            });
           }
         }
       },
@@ -106,14 +82,14 @@ function SingleBetweenAdMobTrigger({
 
     io.observe(triggerRef.current);
     return () => io.disconnect();
-  }, [bannerPos, slot, testMode]);
+  }, [bannerPos, slot]);
 
   const hasVisualCard = Boolean(slot.fallbackImageUrl || slot.fallbackTitle);
 
   // Zero-height sentinel when no visual sponsor card is configured — NEVER renders an empty white box!
   if (!hasVisualCard) {
-    return isNativePlatform ? (
-      <div ref={triggerRef} aria-hidden className="h-0 w-full overflow-hidden p-0 m-0" />
+    return nativeActive ? (
+      <div ref={triggerRef} aria-hidden className="m-0 h-0 w-full overflow-hidden p-0" />
     ) : null;
   }
 
@@ -143,7 +119,7 @@ function SingleBetweenAdMobTrigger({
 
 /**
  * Renders configured Between-Section AdMob slots right after `sectionKey` (e.g. "news", "israel", "csec~فن و موضة").
- * Collapses cleanly to 0px whenever disabled or without inline visual payload — never creates blank white space!
+ * Uses unified `admobService` with automatic Ad Unit ID validation/healing and zero blank space.
  */
 export function BetweenSectionAdMobSlot({
   sectionKey,
@@ -158,7 +134,6 @@ export function BetweenSectionAdMobSlot({
     const item = (st.quickLinks ?? []).find((q) => q.id === "admobcfg");
     if (!item?.subtitle) return null;
     return decodeBase64UrlJson<{
-      testMode?: boolean;
       bannerPosition?: "bottom" | "top";
       betweenSectionSlots?: BetweenSlotConfig[];
     }>(item.subtitle);
@@ -187,7 +162,6 @@ export function BetweenSectionAdMobSlot({
         <SingleBetweenAdMobTrigger
           key={slot.id}
           slot={slot}
-          testMode={Boolean(parsed?.testMode)}
           bannerPos={parsed?.bannerPosition === "top" ? "top" : "bottom"}
         />
       ))}

@@ -1,3 +1,4 @@
+import { normalizeAdMobUnitId, syncMobileAdsRuntime } from "@/services/admobService";
 import {
   createRootRoute,
   HeadContent,
@@ -468,6 +469,12 @@ type ParsedMobileAdsConfig = {
   testMode: boolean;
   pos: "b" | "t";
   cooldownMs: number;
+  popupOnLaunch: boolean;
+  popupLaunchDelaySec: number;
+  popupOnArticleOpen: boolean;
+  popupArticleEveryN: number;
+  popupOnSectionNav: boolean;
+  inArticleBannerEnabled: boolean;
   androidAppId: string;
   iosAppId: string;
   android: PlatformAdUnitSet;
@@ -488,15 +495,21 @@ function parseRootMobileAdsConfig(
     bannerEnabled: true,
     interstitialId: "ca-app-pub-3208893837455367/5439951244",
     interstitialEnabled: true,
-    nativeId: "ca-app-pub-3208893837455367/6123987410",
+    nativeId: "ca-app-pub-3208893837455367/8546954170",
     nativeEnabled: true,
   };
 
   let android: PlatformAdUnitSet = { ...defaultUnit };
-  let ios: PlatformAdUnitSet = { ...defaultUnit, nativeId: "ca-app-pub-3208893837455367/7291846321" };
+  let ios: PlatformAdUnitSet = { ...defaultUnit };
   let testMode = false;
   let pos: "b" | "t" = "b";
-  let cooldownMs = 180_000;
+  let cooldownMs = 90_000;
+  let popupOnLaunch = true;
+  let popupLaunchDelaySec = 4;
+  let popupOnArticleOpen = true;
+  let popupArticleEveryN = 1;
+  let popupOnSectionNav = true;
+  let inArticleBannerEnabled = true;
 
   const admobItem = (quickLinks ?? []).find((q) => q.id === "admobcfg");
   if (admobItem?.subtitle) {
@@ -507,6 +520,12 @@ function parseRootMobileAdsConfig(
           testMode?: boolean;
           bannerPosition?: "bottom" | "top";
           interstitialCooldownSec?: number;
+          popupOnLaunch?: boolean;
+          popupLaunchDelaySec?: number;
+          popupOnArticleOpen?: boolean;
+          popupArticleEveryN?: number;
+          popupOnSectionNav?: boolean;
+          inArticleBannerEnabled?: boolean;
           android?: Partial<PlatformAdUnitSet>;
           ios?: Partial<PlatformAdUnitSet>;
         };
@@ -515,6 +534,16 @@ function parseRootMobileAdsConfig(
         if (typeof parsed.interstitialCooldownSec === "number" && parsed.interstitialCooldownSec >= 30) {
           cooldownMs = parsed.interstitialCooldownSec * 1000;
         }
+        popupOnLaunch = parsed.popupOnLaunch !== false;
+        if (typeof parsed.popupLaunchDelaySec === "number") {
+          popupLaunchDelaySec = Math.min(30, Math.max(2, parsed.popupLaunchDelaySec));
+        }
+        popupOnArticleOpen = parsed.popupOnArticleOpen !== false;
+        if (typeof parsed.popupArticleEveryN === "number") {
+          popupArticleEveryN = Math.min(10, Math.max(1, parsed.popupArticleEveryN));
+        }
+        popupOnSectionNav = parsed.popupOnSectionNav !== false;
+        inArticleBannerEnabled = parsed.inArticleBannerEnabled !== false;
         if (parsed.android) android = { ...android, ...parsed.android };
         if (parsed.ios) ios = { ...ios, ...parsed.ios };
       }
@@ -523,11 +552,25 @@ function parseRootMobileAdsConfig(
     }
   }
 
+  // Auto-heal all unit IDs so legacy placeholder IDs never trigger AdMob Invalid Unit errors
+  android.bannerId = normalizeAdMobUnitId(android.bannerId, "banner");
+  android.interstitialId = normalizeAdMobUnitId(android.interstitialId, "interstitial");
+  android.nativeId = normalizeAdMobUnitId(android.nativeId, "banner");
+  ios.bannerId = normalizeAdMobUnitId(ios.bannerId, "banner");
+  ios.interstitialId = normalizeAdMobUnitId(ios.interstitialId, "interstitial");
+  ios.nativeId = normalizeAdMobUnitId(ios.nativeId, "banner");
+
   return {
     ampAds,
     testMode,
     pos,
     cooldownMs,
+    popupOnLaunch,
+    popupLaunchDelaySec,
+    popupOnArticleOpen,
+    popupArticleEveryN,
+    popupOnSectionNav,
+    inArticleBannerEnabled,
     androidAppId: android.appId,
     iosAppId: ios.appId,
     android,
@@ -544,129 +587,14 @@ function GoogleMobileAdsBridge({
   allowAdsOnPage: boolean;
   pathname: string;
 }) {
-  const initializedRef = useRef(false);
-  const bannerVisibleRef = useRef(false);
-  const lastInterstitialAtRef = useRef(0);
-  const articleVisitsRef = useRef(0);
-
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const win = window as unknown as {
-      __GOOGLE_MOBILE_ADS_CONFIG__?: unknown;
-      Capacitor?: {
-        isNativePlatform?: () => boolean;
-        getPlatform?: () => string;
-        Plugins?: {
-          AdMob?: {
-            initialize: (opts?: Record<string, unknown>) => Promise<void>;
-            trackingAuthorizationStatus?: () => Promise<{ status?: string }>;
-            requestTrackingAuthorization?: () => Promise<void>;
-            showBanner: (opts: Record<string, unknown>) => Promise<void>;
-            hideBanner: () => Promise<void>;
-            removeBanner: () => Promise<void>;
-            prepareInterstitial?: (opts: Record<string, unknown>) => Promise<void>;
-            showInterstitial?: () => Promise<void>;
-          };
-        };
-      };
-    };
-
-    win.__GOOGLE_MOBILE_ADS_CONFIG__ = {
-      sdk: "Google Mobile Ads SDK",
-      plugin: "@capacitor-community/admob",
-      ...config,
-      allowAdsOnPage,
-    };
-
-    const isNative = Boolean(win.Capacitor?.isNativePlatform?.());
-    const platform = win.Capacitor?.getPlatform?.() === "ios" ? "ios" : "android";
-    const unit = platform === "ios" ? config.ios : config.android;
-    const admob = win.Capacitor?.Plugins?.AdMob;
-    if (!isNative || !admob) return;
-
-    let cancelled = false;
-
-    const syncMobileAds = async () => {
-      try {
-        if (!unit.enabled || !allowAdsOnPage) {
-          if (bannerVisibleRef.current) {
-            bannerVisibleRef.current = false;
-            await admob.hideBanner().catch(() => {});
-            await admob.removeBanner().catch(() => {});
-          }
-          return;
-        }
-
-        if (!initializedRef.current) {
-          initializedRef.current = true;
-          if (platform === "ios" && typeof admob.requestTrackingAuthorization === "function") {
-            await new Promise((r) => setTimeout(r, 1200));
-            try {
-              const st = await admob.trackingAuthorizationStatus?.();
-              if (!st || st.status === "notDetermined") {
-                await admob.requestTrackingAuthorization();
-              }
-            } catch {
-              /* ATT skipped */
-            }
-          }
-          await admob.initialize({ initializeForTesting: config.testMode }).catch(() => {});
-        }
-
-        if (cancelled) return;
-
-        if (unit.bannerEnabled && unit.bannerId) {
-          await admob
-            .showBanner({
-              adId: unit.bannerId,
-              adSize: "ADAPTIVE_BANNER",
-              position: config.pos === "t" ? "TOP_CENTER" : "BOTTOM_CENTER",
-              margin: config.pos === "b" ? 56 : 0,
-              isTesting: config.testMode,
-            })
-            .then(() => {
-              bannerVisibleRef.current = true;
-            })
-            .catch(() => {});
-        } else if (bannerVisibleRef.current) {
-          bannerVisibleRef.current = false;
-          await admob.hideBanner().catch(() => {});
-          await admob.removeBanner().catch(() => {});
-        }
-
-        if (
-          unit.interstitialEnabled &&
-          unit.interstitialId &&
-          /^\/(news|israel-news|sports-news|tech-news)/.test(pathname) &&
-          typeof admob.prepareInterstitial === "function" &&
-          typeof admob.showInterstitial === "function"
-        ) {
-          articleVisitsRef.current += 1;
-          const nowMs = Date.now();
-          if (
-            articleVisitsRef.current % 3 === 0 &&
-            nowMs - lastInterstitialAtRef.current >= config.cooldownMs
-          ) {
-            lastInterstitialAtRef.current = nowMs;
-            await admob
-              .prepareInterstitial({
-                adId: unit.interstitialId,
-                isTesting: config.testMode,
-              })
-              .then(() => admob.showInterstitial?.())
-              .catch(() => {});
-          }
-        }
-      } catch {
-        /* ignore native bridge errors outside app environment */
-      }
-    };
-
-    void syncMobileAds();
-
-    return () => {
-      cancelled = true;
-    };
+    void syncMobileAdsRuntime(
+      {
+        ...config,
+        allowAdsOnPage,
+      },
+      pathname,
+    );
   }, [allowAdsOnPage, config, pathname]);
 
   return null;
@@ -690,7 +618,7 @@ function RootComponent() {
         <script dangerouslySetInnerHTML={{ __html: langRedirectScript(i18n.lang, defLang, i18n.langs.map((l) => l.code)) }} />
         <meta name="google-mobile-ads-android-app-id" content={mobileAdsCfg.androidAppId} />
         <meta name="google-mobile-ads-ios-app-id" content={mobileAdsCfg.iosAppId} />
-        {allowAdsOnPage ? (
+        {allowAdsOnPage && !nativeShell ? (
           <>
             <script
               async
@@ -712,7 +640,7 @@ function RootComponent() {
         {css ? <style id="site-theme" dangerouslySetInnerHTML={{ __html: css }} /> : null}
       </head>
       <body>
-        {allowAdsOnPage && mobileAdsCfg.ampAds ? (
+        {allowAdsOnPage && !nativeShell && mobileAdsCfg.ampAds ? (
           // @ts-expect-error AMP custom element
           <amp-auto-ads type="adsense" data-ad-client={adsensePub} />
         ) : null}

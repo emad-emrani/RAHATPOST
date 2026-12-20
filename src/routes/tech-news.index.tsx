@@ -1,3 +1,4 @@
+import { AdSlots } from "@/components/google-services";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { NewsLead, NewsUnavailable } from "@/components/news";
@@ -34,8 +35,9 @@ function TechNewsPage() {
         <>
         <NewsLead item={data.items[0]} now={now} />
         <ul className="flex flex-col gap-3">
-          {data.items.slice(1).map((item) => (
+          {data.items.slice(1).map((item, idx) => (
             <li key={item.slug}>
+              {idx === 3 ? <div className="mb-3"><AdSlots placement="newsList" /></div> : null}
               <Link to="/news/$slug" params={{ slug: item.slug }} className="stamp press flex items-start gap-3 p-3">
                 <NewsImage item={item} className="size-22 rounded-xl" iconClassName="size-7" />
                 <span className="min-w-0 flex-1">

@@ -1,3 +1,4 @@
+import { ArticleAdsSlot } from "@/components/ArticleAdsSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Maximize2, Minimize2, RefreshCw, X, ZoomIn } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -634,7 +635,7 @@ function ArticlePage() {
           </p>
 
           {shownArticle.reader || shownArticle.staff ? (
-            <ReaderBody article={shownArticle} />
+            <><ReaderBody article={shownArticle} /><ArticleAdsSlot articleSlug={article.slug} position="mid" /></>
           ) : (
             <>
               {/* Initial Summary + Interactive "الخبر كامل" Button to Expand Full Story */}
@@ -678,6 +679,8 @@ function ArticlePage() {
                   )}
                 </button>
               </div>
+
+              <ArticleAdsSlot articleSlug={article.slug} position="mid" />
 
               {/* Extracted Article Videos from Feed / Publisher Page */}
               {extraVideos.length > 0 ? (
@@ -818,7 +821,7 @@ function ArticlePage() {
           {tr("واتساب")}
         </a>
       </div>
-      <AdSlots placement="article" />
+      <ArticleAdsSlot articleSlug={article.slug} position="bottom" />
       <Comments key={article.slug} articleKey={`news/${article.slug}`} />
       {related.length > 0 ? (
         <>

@@ -1,3 +1,4 @@
+import { AdSlots } from "@/components/google-services";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LiveMatchProCard } from "@/components/LiveMatchProCard";
 import { Shell } from "@/components/shell";
@@ -64,8 +65,9 @@ function SportsNewsPage() {
         <>
           <NewsLead item={data.items[0]} now={now} />
           <ul className="flex flex-col gap-3">
-            {data.items.slice(1).map((item) => (
+            {data.items.slice(1).map((item, idx) => (
               <li key={item.slug}>
+                {idx === 3 ? <div className="mb-3"><AdSlots placement="newsList" /></div> : null}
                 <Link
                   to="/news/$slug"
                   params={{ slug: item.slug }}
