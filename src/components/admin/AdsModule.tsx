@@ -38,7 +38,9 @@ import { SectionCard, ToggleSwitch } from "./AdminPrimitives";
 import type {
   AdMobPlatformConfig,
   AdsManagementConfig,
+  BetweenSectionAdMobSlot,
   LocalBannerAd,
+  SectionConfig,
   WebAdPlacement,
 } from "./types";
 
@@ -73,14 +75,43 @@ function resolvePopupImageSrc(img: string): string {
 
 export function AdsModule({
   config,
+  homeSections,
+  initialSubTab,
   onChange,
   onNotify,
 }: {
   config: AdsManagementConfig;
+  homeSections: SectionConfig[];
+  initialSubTab?: "popups" | "adsense" | "admob" | "local";
   onChange: (next: AdsManagementConfig) => void;
   onNotify: (title: string, description?: string) => void;
 }) {
-  const [activeSubTab, setActiveSubTab] = useState<"popups" | "adsense" | "admob" | "local">("popups");
+  const [activeSubTab, setActiveSubTab] = useState<"popups" | "adsense" | "admob" | "local">(
+    initialSubTab ?? "popups",
+  );
+  useEffect(() => {
+    if (initialSubTab) setActiveSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  const [newBetween, setNewBetween] = useState<{
+    label: string;
+    afterSectionKey: string;
+    adFormat: "banner" | "native" | "interstitial_trigger";
+    androidUnitId: string;
+    iosUnitId: string;
+    fallbackTitle: string;
+    fallbackImageUrl: string;
+    fallbackTargetUrl: string;
+  }>({
+    label: "",
+    afterSectionKey: "news",
+    adFormat: "banner",
+    androidUnitId: config.admob.android.bannerId || "ca-app-pub-3208893837455367/8546954170",
+    iosUnitId: config.admob.ios.bannerId || "ca-app-pub-3208893837455367/8546954170",
+    fallbackTitle: "",
+    fallbackImageUrl: "",
+    fallbackTargetUrl: "",
+  });
 
   // --- POPUP ADS STATE (Connected live to PostgreSQL `popups` table) ---
   const [popups, setPopups] = useState<AdminPopup[]>([]);
@@ -1311,6 +1342,312 @@ export function AdsModule({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {renderAdMobCard("android", "تطبيق أندرويد (Google Play)", "Android AdMob Active")}
             {renderAdMobCard("ios", "تطبيق آيفون (Apple App Store)", "iOS AdMob + ATT Active")}
+          </div>
+
+          {/* Between-Sections AdMob Manager */}
+          <div className="mt-6 border-t border-slate-200 pt-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-black text-[#0F172A]">
+                  إعلانات AdMob بين أقسام الواجهة الرئيسية (Between-Sections AdMob)
+                </h4>
+                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                  أضف وحدات AdMob مخصصة تظهر مباشرة بين أقسام الرئيسية (آخر الأخبار، أخبار إسرائيل، أخبار تقنية، فن و موضة...) مع تحكم فوري لكل قسم ومنصة، وبدون أي فراغ أبيض عند عدم التوفّر
+                </p>
+              </div>
+              <span className="rounded-full bg-[#FEF9C3] px-3 py-1 text-xs font-black text-[#0F172A]">
+                {(config.admob.betweenSectionSlots ?? []).filter((s) => s.enabled).length} مواضع نشطة
+              </span>
+            </div>
+
+            {/* Add New Between-Section AdMob Slot Form */}
+            <div className="mb-4 rounded-2xl border-2 border-[#FACC15] bg-[#FEF9C3]/20 p-4">
+              <p className="mb-2.5 text-xs font-black text-[#0F172A]">
+                + إضافة موضع إعلان AdMob جديد بين الأقسام:
+              </p>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+                <div className="md:col-span-4">
+                  <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    يظهر الإعلان مباشرةً بعد قسم:
+                  </label>
+                  <select
+                    value={newBetween.afterSectionKey}
+                    onChange={(e) => {
+                      const key = e.target.value;
+                      const sec = homeSections.find((s) => s.siteSectionKey === key);
+                      setNewBetween((prev) => ({
+                        ...prev,
+                        afterSectionKey: key,
+                        label: prev.label || (sec ? `إعلان AdMob بعد ${sec.title}` : ""),
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold text-[#0F172A]"
+                  >
+                    {[...homeSections]
+                      .sort((a, b) => a.order - b.order)
+                      .map((sec) => (
+                        <option key={sec.siteSectionKey} value={sec.siteSectionKey}>
+                          بعد: {sec.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-4">
+                  <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    اسم الموضع في اللوحة
+                  </label>
+                  <input
+                    type="text"
+                    value={newBetween.label}
+                    onChange={(e) => setNewBetween({ ...newBetween, label: e.target.value })}
+                    placeholder="مثال: إعلان بعد قسم فن و موضة"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                  />
+                </div>
+
+                <div className="md:col-span-4">
+                  <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    نوع وحدة AdMob
+                  </label>
+                  <select
+                    value={newBetween.adFormat}
+                    onChange={(e) => {
+                      const fmt = e.target.value as "banner" | "native" | "interstitial_trigger";
+                      setNewBetween((prev) => ({
+                        ...prev,
+                        adFormat: fmt,
+                        androidUnitId:
+                          fmt === "native"
+                            ? config.admob.android.nativeId
+                            : fmt === "interstitial_trigger"
+                              ? config.admob.android.interstitialId
+                              : config.admob.android.bannerId,
+                        iosUnitId:
+                          fmt === "native"
+                            ? config.admob.ios.nativeId
+                            : fmt === "interstitial_trigger"
+                              ? config.admob.ios.interstitialId
+                              : config.admob.ios.bannerId,
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold"
+                  >
+                    <option value="banner">بانر مدمج بين الأقسام (Banner)</option>
+                    <option value="native">إعلان مدمج أصيل (Native Ad)</option>
+                    <option value="interstitial_trigger">إعلان بيني عند الوصول للقسم (Interstitial)</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-5">
+                  <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    معرّف وحدة Android AdMob
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={newBetween.androidUnitId}
+                    onChange={(e) =>
+                      setNewBetween({ ...newBetween, androidUnitId: e.target.value.trim() })
+                    }
+                    placeholder="ca-app-pub-3208893837455367/8546954170"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+
+                <div className="md:col-span-5">
+                  <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    معرّف وحدة iOS AdMob
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={newBetween.iosUnitId}
+                    onChange={(e) =>
+                      setNewBetween({ ...newBetween, iosUnitId: e.target.value.trim() })
+                    }
+                    placeholder="ca-app-pub-3208893837455367/8546954170"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+
+                <div className="flex items-end md:col-span-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sec = homeSections.find(
+                        (s) => s.siteSectionKey === newBetween.afterSectionKey,
+                      );
+                      const slot: BetweenSectionAdMobSlot = {
+                        id: `bsec-${Date.now().toString(36)}`,
+                        label:
+                          newBetween.label.trim() ||
+                          `إعلان AdMob بعد ${sec?.title ?? newBetween.afterSectionKey}`,
+                        afterSectionKey: newBetween.afterSectionKey,
+                        enabled: true,
+                        androidEnabled: true,
+                        iosEnabled: true,
+                        androidUnitId:
+                          newBetween.androidUnitId || config.admob.android.bannerId,
+                        iosUnitId: newBetween.iosUnitId || config.admob.ios.bannerId,
+                        adFormat: newBetween.adFormat,
+                        ...(newBetween.fallbackTitle.trim()
+                          ? { fallbackTitle: newBetween.fallbackTitle.trim() }
+                          : {}),
+                        ...(newBetween.fallbackImageUrl.trim()
+                          ? { fallbackImageUrl: newBetween.fallbackImageUrl.trim() }
+                          : {}),
+                        ...(newBetween.fallbackTargetUrl.trim()
+                          ? { fallbackTargetUrl: newBetween.fallbackTargetUrl.trim() }
+                          : {}),
+                      };
+                      onChange({
+                        ...config,
+                        admob: {
+                          ...config.admob,
+                          betweenSectionSlots: [
+                            ...(config.admob.betweenSectionSlots ?? []),
+                            slot,
+                          ],
+                        },
+                      });
+                      setNewBetween((prev) => ({
+                        ...prev,
+                        label: "",
+                        fallbackTitle: "",
+                        fallbackImageUrl: "",
+                        fallbackTargetUrl: "",
+                      }));
+                      onNotify("تمت إضافة إعلان AdMob بين الأقسام بنجاح");
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#FACC15] px-3 py-2 text-xs font-black text-[#0F172A] shadow-2xs hover:bg-[#EAB308]"
+                  >
+                    <Plus className="size-4" />
+                    <span>إضافة الموضع</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Active Between-Sections AdMob Slots List */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {(config.admob.betweenSectionSlots ?? []).map((slot) => {
+                const secTitle =
+                  homeSections.find((s) => s.siteSectionKey === slot.afterSectionKey)?.title ??
+                  slot.afterSectionKey;
+                const updateSlot = (patch: Partial<BetweenSectionAdMobSlot>) => {
+                  onChange({
+                    ...config,
+                    admob: {
+                      ...config.admob,
+                      betweenSectionSlots: (config.admob.betweenSectionSlots ?? []).map((x) =>
+                        x.id === slot.id ? { ...x, ...patch } : x,
+                      ),
+                    },
+                  });
+                };
+
+                return (
+                  <div
+                    key={slot.id}
+                    className={`rounded-2xl border p-4 transition ${
+                      slot.enabled
+                        ? "border-slate-200 bg-white"
+                        : "border-slate-200 bg-slate-50 opacity-70"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h5 className="text-xs font-black text-[#0F172A] sm:text-sm">
+                            {slot.label}
+                          </h5>
+                          <span className="rounded-full bg-[#FEF9C3] px-2 py-0.5 text-[10px] font-black text-[#854D0E]">
+                            بعد: {secTitle}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-bold text-slate-500">
+                          النوع:{" "}
+                          {slot.adFormat === "native"
+                            ? "Native مدمج"
+                            : slot.adFormat === "interstitial_trigger"
+                              ? "Interstitial بيني"
+                              : "Banner متكيّف"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <ToggleSwitch
+                          checked={slot.enabled}
+                          onChange={(next) => updateSlot({ enabled: next })}
+                          size="sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...config,
+                              admob: {
+                                ...config.admob,
+                                betweenSectionSlots: (
+                                  config.admob.betweenSectionSlots ?? []
+                                ).filter((x) => x.id !== slot.id),
+                              },
+                            })
+                          }
+                          className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                          title="حذف الموضع"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <div className="mb-1 flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold text-slate-600">
+                            وحدة Android
+                          </span>
+                          <ToggleSwitch
+                            checked={slot.androidEnabled}
+                            onChange={(next) => updateSlot({ androidEnabled: next })}
+                            size="sm"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={slot.androidUnitId}
+                          onChange={(e) => updateSlot({ androidUnitId: e.target.value.trim() })}
+                          className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 font-mono text-[11px]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold text-slate-600">
+                            وحدة iOS
+                          </span>
+                          <ToggleSwitch
+                            checked={slot.iosEnabled}
+                            onChange={(next) => updateSlot({ iosEnabled: next })}
+                            size="sm"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={slot.iosUnitId}
+                          onChange={(e) => updateSlot({ iosUnitId: e.target.value.trim() })}
+                          className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </SectionCard>
       ) : null}

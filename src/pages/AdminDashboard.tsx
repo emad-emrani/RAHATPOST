@@ -43,6 +43,7 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<AdminTabId>("overview");
   const [searchHint, setSearchHint] = useState<string>("");
+  const [adsSubTabHint, setAdsSubTabHint] = useState<"popups" | "adsense" | "admob" | "local" | undefined>(undefined);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [currentRole, setCurrentRole] = useState<AdminUserRole>("super_admin");
@@ -359,12 +360,15 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                   <BuilderModule
                     sections={state.homeSections}
                     navbarLinks={state.navbarLinks}
+                    betweenAds={state.ads.admob.betweenSectionSlots ?? []}
+                    defaultAndroidUnitId={state.ads.admob.android.bannerId}
+                    defaultIosUnitId={state.ads.admob.ios.bannerId}
                     onChangeSections={(nextSecs) => {
                       updateDashboard((prev) =>
                         appendAudit(
                           { ...prev, homeSections: nextSecs },
                           "باني الرئيسية",
-                          "تحديث ترتيب وإظهار أقسام الصفحة الرئيسية",
+                          "تحديث ترتيب وإظهار أقسام الواجهة الرئيسية",
                         ),
                       );
                     }}
@@ -376,6 +380,26 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                           "تعديل روابط القائمة العلوية والأقسام الفرعية",
                         ),
                       );
+                    }}
+                    onChangeBetweenAds={(nextBetween) => {
+                      updateDashboard((prev) =>
+                        appendAudit(
+                          {
+                            ...prev,
+                            ads: {
+                              ...prev.ads,
+                              admob: { ...prev.ads.admob, betweenSectionSlots: nextBetween },
+                            },
+                          },
+                          "إعلانات AdMob بين الأقسام",
+                          "تحديث مواضع إعلانات AdMob بين أقسام الواجهة الرئيسية",
+                        ),
+                      );
+                      pushToast("تم تحديث مواضع إعلانات AdMob بين الأقسام");
+                    }}
+                    onJumpToAdMobTab={() => {
+                      setAdsSubTabHint("admob");
+                      setActiveTab("ads");
                     }}
                   />
                 ) : null}
@@ -539,6 +563,8 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                 {activeTab === "ads" ? (
                   <AdsModule
                     config={state.ads}
+                    homeSections={state.homeSections}
+                    initialSubTab={adsSubTabHint}
                     onChange={(nextAds) => {
                       updateDashboard((prev) =>
                         appendAudit(

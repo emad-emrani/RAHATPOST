@@ -535,10 +535,6 @@ function parseRootMobileAdsConfig(
   };
 }
 
-/**
- * Live Google Mobile Ads SDK (@capacitor-community/admob) Bridge for BOTH Android & iOS apps.
- * Automatically picks iOS units + Apple ATT prompt on iPhone/iPad, and Android units on Android.
- */
 function GoogleMobileAdsBridge({
   config,
   allowAdsOnPage,
@@ -638,7 +634,6 @@ function GoogleMobileAdsBridge({
           await admob.removeBanner().catch(() => {});
         }
 
-        // Interstitial Ad on article/section reads with safe cooldown across both Android & iOS
         if (
           unit.interstitialEnabled &&
           unit.interstitialId &&

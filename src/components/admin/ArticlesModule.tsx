@@ -30,7 +30,7 @@ function emptyArticleDraft(): Article {
     id: "",
     title: "",
     subtitle: "",
-    category: "الشأن المحلي",
+    category: "آخر الأخبار",
     status: "published",
     featuredImage: "",
     content: "",

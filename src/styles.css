@@ -1210,3 +1210,13 @@ html[lang="he"] body {
 .rp-bus-popup .leaflet-popup-tip {
   background: #ffffff;
 }
+
+/* Collapse unfilled or empty AdSense slots so no blank white ad gap ever appears */
+ins.adsbygoogle[data-ad-status="unfilled"],
+ins.adsbygoogle:empty {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}

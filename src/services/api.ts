@@ -1,4 +1,5 @@
-import { INITIAL_ADMIN_DATA } from "@/data/mockData";
+import { EXACT_HOMEPAGE_SECTIONS, INITIAL_ADMIN_DATA } from "@/data/mockData";
+import { adminListSections, adminSaveSection } from "@/lib/news/auto-admin";
 import type {
   AdminDashboardState,
   AdsManagementConfig,
@@ -73,25 +74,19 @@ export async function callAdminServerRpc<T = Record<string, unknown>>(
 }
 
 function mapStaffCategoryToAdmin(cat: string): ArticleCategory {
-  if (cat === "رياضة") return "الرياضة";
-  if (cat === "أعمال") return "الاقتصاد";
-  return "الشأن المحلي";
+  if (cat === "رياضة") return "رياضة";
+  if (cat === "أعمال") return "اقتصاد";
+  if (cat === "بلدية") return "بلدية";
+  if (/فن|موضة/.test(cat)) return "فن و موضة";
+  return "آخر الأخبار";
 }
 
 function mapAdminCategoryToStaff(cat: ArticleCategory): string {
-  switch (cat) {
-    case "الرياضة":
-      return "رياضة";
-    case "الاقتصاد":
-      return "أعمال";
-    case "السياسة":
-    case "المشهد الإسرائيلي":
-      return "النقب";
-    case "آراء وتحليلات":
-      return "مجتمع";
-    default:
-      return "رهط";
-  }
+  if (cat === "رياضة") return "رياضة";
+  if (cat === "اقتصاد") return "أعمال";
+  if (cat === "بلدية") return "بلدية";
+  if (cat === "أخبار إسرائيل") return "النقب";
+  return "رهط";
 }
 
 export async function checkServerConnection(): Promise<{ online: boolean; latencyMs: number }> {
@@ -137,7 +132,7 @@ export async function loadAdminDashboardState(): Promise<{
   }
 
   try {
-    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes] = await Promise.allSettled([
+    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes, rssSecsRes] = await Promise.allSettled([
       callAdminServerRpc<{ ok?: boolean; state?: Partial<AdminDashboardState>; adsTxt?: string }>(
         "admin-dashboard-load",
         {},
@@ -146,6 +141,7 @@ export async function loadAdminDashboardState(): Promise<{
       adminListStaffNews(),
       adminList(),
       adminGetMatchesSettings(),
+      adminListSections(),
     ]);
 
     let connectedToServer = false;
@@ -201,10 +197,12 @@ export async function loadAdminDashboardState(): Promise<{
       const sliderItem = (st.quickLinks ?? []).find((q) => q.id === "slidercfg");
       const ampAutoAds = !(sliderItem?.title ?? "").includes("amp:0");
 
-      // Preserve live AdSense publisher ID, slots, GA4, GTM, and GSC verbatim from SiteSettings.google!
-      const liveSlots =
-        Array.isArray(st.google.slots) && st.google.slots.length > 0
-          ? st.google.slots.map((s, idx) => ({
+      // Preserve real Web AdSense slots while stripping accidental mobile AdMob unit numbers that caused blank unfilled boxes!
+      const ADMOB_UNIT_NUMS = new Set(["8546954170", "5439951244", "6123987410", "7291846321", "6300978111"]);
+      const liveSlots = Array.isArray(st.google.slots)
+        ? st.google.slots
+            .filter((s) => s.slot && !ADMOB_UNIT_NUMS.has(String(s.slot).trim()))
+            .map((s, idx) => ({
               id: s.id || `slot0${idx + 1}`,
               name: AD_PLACEMENTS[s.placement] || `وحدة إعلانية #${idx + 1}`,
               slotId: s.slot,
@@ -212,7 +210,7 @@ export async function loadAdminDashboardState(): Promise<{
               format: "auto" as const,
               enabled: true,
             }))
-          : base.ads.adsense.slots;
+        : [];
 
       base.ads.adsense = {
         ...base.ads.adsense,
@@ -259,35 +257,96 @@ export async function loadAdminDashboardState(): Promise<{
       }
       base.ads.adsense.adsTxtContent = txtLines.join("\n");
 
-      // Sync visibility & ordering from real SiteSettings.home (strictly deduplicated by siteSectionKey)
-      const templateByKey = new Map(
-        INITIAL_ADMIN_DATA.homeSections.map((s) => [s.siteSectionKey, s]),
+      // Sync exact Homepage Section Names (1-to-1 with rahatpost.com) + dynamic custom sections (e.g. فن و موضة)
+      const exactTitleByKey = new Map(
+        EXACT_HOMEPAGE_SECTIONS.map((s) => [s.siteSectionKey, s]),
       );
-      const mergedSecs = [...base.homeSections];
-      for (const [k, tmpl] of templateByKey.entries()) {
+      const mergedSecs = base.homeSections.map((s) => {
+        const exact = exactTitleByKey.get(s.siteSectionKey);
+        return exact
+          ? { ...s, title: exact.title, description: exact.description }
+          : s;
+      });
+      for (const [k, tmpl] of exactTitleByKey.entries()) {
         if (!mergedSecs.some((x) => x.siteSectionKey === k)) {
           mergedSecs.push(structuredClone(tmpl));
         }
       }
+
+      // Also inject any custom RSS sections from database (such as "فن و موضة" or user-created sections)
+      if (rssSecsRes.status === "fulfilled" && rssSecsRes.value?.authed) {
+        const builtinRss = new Set(["news", "israel", "sports", "tech", "weather"]);
+        for (const cs of rssSecsRes.value.sections) {
+          if (builtinRss.has(cs.id)) continue;
+          const cKey = `csec~${cs.name.trim()}`;
+          const existingIdx = mergedSecs.findIndex(
+            (x) =>
+              x.siteSectionKey === cKey ||
+              x.siteSectionKey === `csec~${cs.id}` ||
+              x.title.trim() === cs.name.trim(),
+          );
+          if (existingIdx !== -1) {
+            mergedSecs[existingIdx] = {
+              ...mergedSecs[existingIdx],
+              siteSectionKey: cKey,
+              title: cs.name.trim(),
+              visible: cs.enabled && cs.home,
+            };
+          } else {
+            mergedSecs.push({
+              id: `sec-${cs.id}`,
+              siteSectionKey: cKey,
+              title: cs.name.trim(),
+              description: `قسم تغذية مخصص (${cs.feeds.length} روابط RSS)`,
+              iconName: "Sparkles",
+              visible: cs.enabled && cs.home,
+              order: mergedSecs.length + 1,
+              badgeText: "قسم مخصص",
+            });
+          }
+        }
+      }
+
       const seenKeys = new Set<string>();
       const uniqueSecs = mergedSecs.filter((s) => {
-        if (!s.siteSectionKey || seenKeys.has(s.siteSectionKey)) return false;
-        seenKeys.add(s.siteSectionKey);
+        const norm = s.siteSectionKey.trim().toLowerCase();
+        if (!norm || seenKeys.has(norm)) return false;
+        seenKeys.add(norm);
         return true;
       });
-      if (Array.isArray(st.home) && st.home.length > 0) {
-        const orderMap = new Map<string, { idx: number; visible: boolean }>();
-        st.home.forEach((h, idx) => orderMap.set(h.id, { idx, visible: h.visible }));
-        base.homeSections = uniqueSecs
-          .map((sec) => {
-            const hit = orderMap.get(sec.siteSectionKey);
-            return hit ? { ...sec, visible: hit.visible, order: hit.idx + 1 } : sec;
-          })
-          .sort((a, b) => a.order - b.order)
-          .map((sec, i) => ({ ...sec, order: i + 1 }));
-      } else {
-        base.homeSections = uniqueSecs.map((sec, i) => ({ ...sec, order: i + 1 }));
+
+      // Read ordering from slidercfg (/hord) first if present, then st.home
+      const hordUrl = sliderItem?.url?.startsWith("/__hord?") ? sliderItem.url.slice(8) : "";
+      const orderMap = new Map<string, { idx: number; visible: boolean }>();
+      if (hordUrl) {
+        hordUrl
+          .split("|")
+          .filter(Boolean)
+          .forEach((tok, idx) => {
+            const colon = tok.lastIndexOf(":");
+            const rawK = (colon > 0 ? tok.slice(0, colon) : tok).replace(/%20/g, " ").trim();
+            const vis = colon > 0 ? tok.slice(colon + 1) !== "0" : true;
+            orderMap.set(rawK, { idx, visible: vis });
+          });
       }
+      if (Array.isArray(st.home)) {
+        st.home.forEach((h, idx) => {
+          if (!orderMap.has(h.id)) {
+            orderMap.set(h.id, { idx: 100 + idx, visible: h.visible });
+          } else {
+            const cur = orderMap.get(h.id)!;
+            orderMap.set(h.id, { idx: cur.idx, visible: h.visible });
+          }
+        });
+      }
+
+      base.homeSections = uniqueSecs
+        .map((sec, i) => {
+          const hit = orderMap.get(sec.siteSectionKey);
+          return hit ? { ...sec, visible: hit.visible, order: hit.idx + 1 } : { ...sec, order: 200 + i };
+        })
+        .sort((a, b) => a.order - b.order)
+        .map((sec, i) => ({ ...sec, order: i + 1 }));
     }
 
     // Merge real Staff News articles from DB
@@ -492,9 +551,24 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
         nav: navToggles,
         quickLinks: (() => {
           let ql = syncHomeOrderToSliderCfg(baseSettings.quickLinks, homeToggles);
-          const builtInTokens = homeToggles.map((h) => `${h.id}:${h.visible ? "1" : "0"}`);
+          // Preserve exact interleaved order of BOTH built-in sections AND custom sections (like csec~فن و موضة)!
+          const orderedAllTokens: string[] = [];
+          const seenTok = new Set<string>();
+          for (const sec of sortedHomeSecs) {
+            const k = sec.siteSectionKey.trim();
+            if (!k || seenTok.has(k.toLowerCase())) continue;
+            seenTok.add(k.toLowerCase());
+            orderedAllTokens.push(`${k}:${sec.visible ? "1" : "0"}`);
+          }
+          for (const h of homeToggles) {
+            if (!seenTok.has(h.id.toLowerCase())) {
+              seenTok.add(h.id.toLowerCase());
+              orderedAllTokens.push(`${h.id}:${h.visible ? "1" : "0"}`);
+            }
+          }
           const ampFlag = state.ads.adsense.ampAutoAds ? "amp:1" : "amp:0";
           const sliderIdx = ql.findIndex((q) => q.id === "slidercfg");
+          const hordFullUrl = ("/__hord?" + orderedAllTokens.join("|")).slice(0, 1200);
           if (sliderIdx === -1) {
             ql = [
               ...ql,
@@ -502,25 +576,11 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
                 id: "slidercfg",
                 title: ampFlag,
                 subtitle: "size:md",
-                url: ("/__hord?" + builtInTokens.join("|")).slice(0, 1200),
+                url: hordFullUrl,
                 emoji: "",
               },
             ];
           } else {
-            const curUrl = ql[sliderIdx].url ?? "";
-            const seenCsec = new Set<string>();
-            const cleanCustom: string[] = [];
-            if (curUrl.startsWith("/__hord?")) {
-              for (const tok of curUrl.slice(8).split("|").filter(Boolean)) {
-                if (tok.startsWith("csec~")) {
-                  const baseKey = tok.split(":")[0].toLowerCase().trim();
-                  if (!seenCsec.has(baseKey)) {
-                    seenCsec.add(baseKey);
-                    cleanCustom.push(tok);
-                  }
-                }
-              }
-            }
             const prevTitleParts = (ql[sliderIdx].title ?? "")
               .split("|")
               .filter((p) => p && !p.startsWith("amp:"));
@@ -528,7 +588,7 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
             ql[sliderIdx] = {
               ...ql[sliderIdx],
               title: prevTitleParts.join("|") || ampFlag,
-              url: ("/__hord?" + [...builtInTokens, ...cleanCustom].join("|")).slice(0, 1200),
+              url: hordFullUrl,
             };
           }
 
@@ -590,6 +650,37 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
       return adminSaveSiteSettings({ data: nextSettings });
     })();
 
+    const customRssVisPromise = (async () => {
+      try {
+        const rss = await adminListSections();
+        if (!rss.authed) return;
+        for (const cs of rss.sections) {
+          const matchSec = state.homeSections.find(
+            (x) =>
+              x.siteSectionKey === `csec~${cs.name.trim()}` ||
+              x.siteSectionKey === `csec~${cs.id}` ||
+              x.title.trim() === cs.name.trim(),
+          );
+          if (matchSec && cs.home !== matchSec.visible) {
+            await adminSaveSection({
+              data: {
+                id: cs.id,
+                name: cs.name,
+                enabled: cs.enabled,
+                home: matchSec.visible,
+                position: cs.position,
+                refreshMin: cs.refreshMin,
+                maxItems: cs.maxItems,
+                maxAgeDays: cs.maxAgeDays,
+              },
+            });
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
+
     const matchesSyncPromise = (async () => {
       const mCur = await adminGetMatchesSettings();
       if (!mCur.authed || !mCur.settings) return;
@@ -603,7 +694,7 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
       });
     })();
 
-    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise]);
+    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise, customRssVisPromise]);
     const serverOk = rpcRes.status === "fulfilled" && Boolean(rpcRes.value?.ok);
 
     return {

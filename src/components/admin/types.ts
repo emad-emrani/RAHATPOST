@@ -16,12 +16,15 @@ export type AdminTabId =
 export type AdminUserRole = "super_admin" | "editor" | "merchant";
 
 export type ArticleCategory =
-  | "الشأن المحلي"
-  | "المشهد الإسرائيلي"
-  | "السياسة"
-  | "الاقتصاد"
-  | "الرياضة"
-  | "آراء وتحليلات";
+  | "آخر الأخبار"
+  | "أخبار إسرائيل"
+  | "رياضة"
+  | "أخبار تقنية"
+  | "فن و موضة"
+  | "رهط والنقب"
+  | "بلدية"
+  | "اقتصاد"
+  | (string & {});
 
 export type ArticleStatus = "published" | "draft" | "breaking";
 
@@ -217,6 +220,21 @@ export interface AdSlot {
   enabled: boolean;
 }
 
+export interface BetweenSectionAdMobSlot {
+  id: string;
+  label: string;
+  afterSectionKey: string;
+  enabled: boolean;
+  androidEnabled: boolean;
+  iosEnabled: boolean;
+  androidUnitId: string;
+  iosUnitId: string;
+  adFormat: "banner" | "native" | "interstitial_trigger";
+  fallbackTitle?: string;
+  fallbackImageUrl?: string;
+  fallbackTargetUrl?: string;
+}
+
 export interface AdMobPlatformConfig {
   enabled: boolean;
   appId: string;
@@ -249,6 +267,7 @@ export interface AdsManagementConfig {
     interstitialCooldownSec: number;
     android: AdMobPlatformConfig;
     ios: AdMobPlatformConfig;
+    betweenSectionSlots: BetweenSectionAdMobSlot[];
   };
 }
 

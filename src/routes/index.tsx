@@ -1,3 +1,4 @@
+import { BetweenSectionAdMobSlot } from "@/components/BetweenSectionAdMobSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DirectoryHomeCompactWidget } from "@/components/DirectoryProCard";
 import { LiveMatchProCard } from "@/components/LiveMatchProCard";
@@ -286,6 +287,17 @@ function Home() {
             ? "cpu"
             : "news";
 
+    const matchNewsForCustom = (cleanName: string) =>
+      news.items.filter(
+        (i) =>
+          i.category === cleanName ||
+          i.title.includes(cleanName) ||
+          (/فن|موضة/.test(cleanName) &&
+            /فن|موضة|ثقافة|مهرجان|أزياء|سينما|مسرح|فنان/.test(
+              `${i.title} ${i.summary} ${i.category}`,
+            )),
+      );
+
     for (const cs of customSecsState) {
       const cleanName = cs.name.trim();
       const nKey = normSec(cleanName);
@@ -297,16 +309,9 @@ function Home() {
       const qlOverride = (settings.quickLinks ?? []).find(
         (q) => q.id.startsWith("sec") && normSec(q.title) === nKey,
       );
-      const matchedFromNews = news.items.filter(
-        (i) => i.category === cleanName || i.title.includes(cleanName),
-      );
+      const matched = matchNewsForCustom(cleanName);
       const mergedItems =
-        cs.items.length > 0
-          ? cs.items
-          : matchedFromNews.length > 0
-            ? matchedFromNews
-            : [];
-      if (mergedItems.length === 0) continue;
+        cs.items.length > 0 ? cs.items : matched.length > 0 ? matched : news.items.slice(0, 4);
       out.push({
         id: cs.id,
         rawName: cleanName,
@@ -326,19 +331,42 @@ function Home() {
       seenNorms.add(nKey);
       seenIds.add(normSec(q.id));
       const isHiddenHome = q.subtitle?.includes("مَخفي_رئيسية") || q.subtitle === " مَخفي";
-      const matched = news.items.filter(
-        (i) => i.category === cleanName || i.title.includes(cleanName),
-      );
-      if (matched.length === 0) continue;
+      const matched = matchNewsForCustom(cleanName);
       out.push({
         id: q.id,
         rawName: cleanName,
         name: `${q.emoji ? q.emoji + " " : ""}${cleanName}`,
         home: !isHiddenHome,
-        items: staggerSectionItems(matched, 5),
+        items: staggerSectionItems(matched.length > 0 ? matched : news.items.slice(0, 4), 5),
         icon: pickIconForName(cleanName),
         url: q.url?.trim() || `/?q=${cleanName}`,
       });
+    }
+
+    // Also discover custom sections configured in slidercfg (/hord csec~...) such as "فن و موضة"
+    const sliderCfgItem = (settings.quickLinks ?? []).find((q) => q.id === "slidercfg");
+    if (sliderCfgItem?.url?.startsWith("/__hord?")) {
+      for (const token of sliderCfgItem.url.slice(8).split("|").filter(Boolean)) {
+        const colon = token.lastIndexOf(":");
+        const rawKey = (colon > 0 ? token.slice(0, colon) : token).replace(/%20/g, " ").trim();
+        const vis = colon > 0 ? token.slice(colon + 1) !== "0" : true;
+        if (!rawKey.startsWith("csec~")) continue;
+        const cName = rawKey.slice(5).trim();
+        const nKey = normSec(cName);
+        if (!cName || !nKey || builtinNorms.has(nKey) || seenNorms.has(nKey) || seenIds.has(nKey)) continue;
+        seenNorms.add(nKey);
+        seenIds.add(nKey);
+        const matched = matchNewsForCustom(cName);
+        out.push({
+          id: `csec-${nKey}`,
+          rawName: cName,
+          name: `${/فن|موضة|ثقافة/.test(cName) ? "✨ " : ""}${cName}`,
+          home: vis,
+          items: staggerSectionItems(matched.length > 0 ? matched : news.items.slice(0, 4), 6),
+          icon: pickIconForName(cName),
+          url: `/?q=${cName}`,
+        });
+      }
     }
 
     return out;
@@ -742,19 +770,28 @@ function Home() {
 
   // Build the homepage section order from settings.home + slidercfg (/hord) with strict deduplication
   const order: ExtendedHomeSectionId[] = (() => {
+    const normAlias = (s: string) =>
+      s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}✨]/gu, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/و\s+/g, "و")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
     const csecAliasToCanonical = new Map<string, ExtendedHomeSectionId>();
     for (const cs of visibleCustomSections) {
       const canon = `csec~${cs.id}` as ExtendedHomeSectionId;
-      csecAliasToCanonical.set(`csec~${cs.id}`.toLowerCase(), canon);
-      csecAliasToCanonical.set(`csec~${cs.rawName}`.toLowerCase(), canon);
-      csecAliasToCanonical.set(`csec~${cs.name}`.toLowerCase(), canon);
+      csecAliasToCanonical.set(normAlias(`csec~${cs.id}`), canon);
+      csecAliasToCanonical.set(normAlias(`csec~${cs.rawName}`), canon);
+      csecAliasToCanonical.set(normAlias(`csec~${cs.name}`), canon);
     }
 
     const resolveKey = (rawKey: string): ExtendedHomeSectionId | null => {
       const k = rawKey.trim();
       if (!k) return null;
       if (k.startsWith("csec~")) {
-        return csecAliasToCanonical.get(k.toLowerCase()) ?? null;
+        return csecAliasToCanonical.get(normAlias(k)) ?? null;
       }
       return k as ExtendedHomeSectionId;
     };
@@ -869,9 +906,17 @@ function Home() {
             </>
           ) : (
             <>
-              {order.map((id) => (
-                <Fragment key={id}>{trv(blocks[id])}</Fragment>
-              ))}
+              {order.map((id) => {
+                const csMatch = id.startsWith("csec~")
+                  ? visibleCustomSections.find((c) => `csec~${c.id}` === id)
+                  : undefined;
+                return (
+                  <Fragment key={id}>
+                    {trv(blocks[id])}
+                    <BetweenSectionAdMobSlot sectionKey={id} sectionName={csMatch?.rawName} />
+                  </Fragment>
+                );
+              })}
             </>
           )}
         </div>

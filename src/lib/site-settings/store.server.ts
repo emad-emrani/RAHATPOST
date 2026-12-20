@@ -4,6 +4,8 @@ import { DEFAULT_SETTINGS, sanitizeSettings, syncHomeOrderToSliderCfg, type Site
 let lastGoodCache: SiteSettings | null = null;
 let healChecked = false;
 
+const MOBILE_ADMOB_UNIT_NUMS = new Set(["8546954170", "5439951244", "6123987410", "7291846321", "6300978111"]);
+
 function healHomepageSettings(s: SiteSettings): SiteSettings {
   const seenHome = new Set<string>();
   const cleanHome = s.home
@@ -52,8 +54,13 @@ function healHomepageSettings(s: SiteSettings): SiteSettings {
     ql[sIdx] = { ...ql[sIdx], url: ("/__hord?" + dedupTokens.join("|")).slice(0, 1200) };
   }
 
-  // Notice: s.google (AdSense pub, slots, GA4, GTM, GSC) is preserved 100% untouched!
-  return { ...s, home: cleanHome, quickLinks: ql };
+  // Remove mobile AdMob unit IDs from web AdSense manual slots so no unfilled blank box renders!
+  const cleanGoogle = {
+    ...s.google,
+    slots: (s.google.slots ?? []).filter((sl) => !MOBILE_ADMOB_UNIT_NUMS.has(String(sl.slot ?? "").trim())),
+  };
+
+  return { ...s, google: cleanGoogle, home: cleanHome, quickLinks: ql };
 }
 
 export async function loadSettings(): Promise<SiteSettings> {
@@ -65,6 +72,17 @@ export async function loadSettings(): Promise<SiteSettings> {
       ? sanitizeSettings(typeof raw === "string" ? JSON.parse(raw) : raw)
       : DEFAULT_SETTINGS;
 
+    // Always strip mobile AdMob unit IDs from web AdSense slots in memory
+    if (value.google.slots.some((sl) => MOBILE_ADMOB_UNIT_NUMS.has(String(sl.slot).trim()))) {
+      value = {
+        ...value,
+        google: {
+          ...value.google,
+          slots: value.google.slots.filter((sl) => !MOBILE_ADMOB_UNIT_NUMS.has(String(sl.slot).trim())),
+        },
+      };
+    }
+
     if (!healChecked) {
       healChecked = true;
       try {
@@ -72,14 +90,14 @@ export async function loadSettings(): Promise<SiteSettings> {
           `create table if not exists auth_settings (key text primary key, value jsonb not null, updated_at timestamptz not null default now())`,
         );
         const hRows = await sql.query<{ value: unknown }>(
-          `select value from auth_settings where key = 'home_healed_v3_1' limit 1`,
+          `select value from auth_settings where key = 'home_healed_v3_2' limit 1`,
         );
         if (hRows.length === 0) {
           value = healHomepageSettings(value);
           await sql`insert into site_settings (id, data) values (1, ${JSON.stringify(value)}::jsonb)
             on conflict (id) do update set data = excluded.data, updated_at = now()`;
           await sql.query(
-            `insert into auth_settings (key, value, updated_at) values ('home_healed_v3_1', '{"done":true}'::jsonb, now())
+            `insert into auth_settings (key, value, updated_at) values ('home_healed_v3_2', '{"done":true}'::jsonb, now())
              on conflict (key) do update set value = excluded.value, updated_at = now()`,
           );
         }
