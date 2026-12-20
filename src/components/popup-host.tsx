@@ -71,7 +71,7 @@ export function PopupHost() {
   const click = () => void trackPopup({ data: { id: open.id, ev: "click" } }).catch(() => {});
   const body =
     open.kind === "image" ? (
-      <img src={mediaUrl(open.image)} alt={open.title || tr("إعلان")} className="mx-auto block h-auto max-h-[85vh] w-auto max-w-full rounded-3xl object-contain" decoding="async" />
+      <img src={/^(?:https?:\/\/|\/)/i.test(open.image) ? open.image : mediaUrl(open.image)} alt={open.title || tr("إعلان")} className="mx-auto block h-auto max-h-[85vh] w-auto max-w-full rounded-3xl object-contain" decoding="async" />
     ) : (
       <div className="max-h-[85vh] overflow-y-auto rounded-3xl bg-paper p-6 pt-12 text-center">
         {open.title ? <p className="mb-2 text-xl font-extrabold">{trv(open.title)}</p> : null}

@@ -190,11 +190,10 @@ export const Route = createFileRoute("/admin")({
                   try {
                     const fsMod = await import("node:fs/promises");
                     const pathMod = await import("node:path");
-                    await fsMod.writeFile(
-                      pathMod.join(process.cwd(), "public", "ads.txt"),
-                      data.adsTxt.trim() + "\n",
-                      "utf8",
-                    );
+                    const txtOut = data.adsTxt.trim() + "\n";
+                    await fsMod.writeFile(pathMod.join(process.cwd(), "public", "ads.txt"), txtOut, "utf8");
+                    await fsMod.writeFile(pathMod.join(process.cwd(), "public", "app-ads.txt"), txtOut, "utf8");
+                    await fsMod.writeFile(pathMod.join(process.cwd(), "app-ads.txt"), txtOut, "utf8");
                   } catch {
                     /* serverless read-only fs keeps DB copy safely */
                   }

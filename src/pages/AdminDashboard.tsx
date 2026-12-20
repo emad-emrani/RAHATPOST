@@ -12,6 +12,7 @@ import { ArticlesModule } from "@/components/admin/ArticlesModule";
 import { BuilderModule } from "@/components/admin/BuilderModule";
 import { BusesModule } from "@/components/admin/BusesModule";
 import { DirectoryModule } from "@/components/admin/DirectoryModule";
+import { FeedsModule } from "@/components/admin/FeedsModule";
 import { OverviewModule } from "@/components/admin/OverviewModule";
 import { ScoresWeatherModule } from "@/components/admin/ScoresWeatherModule";
 import { SettingsModule } from "@/components/admin/SettingsModule";
@@ -345,6 +346,12 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                       }));
                       pushToast(pinned ? "تم تثبيت الخبر كخبر رئيسي" : "تم إلغاء التثبيت");
                     }}
+                  />
+                ) : null}
+
+                {activeTab === "feeds" ? (
+                  <FeedsModule
+                    onNotify={(title, desc, type) => pushToast(title, desc, type ?? "success")}
                   />
                 ) : null}
 

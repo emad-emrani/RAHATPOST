@@ -5,6 +5,7 @@
 export type AdminTabId =
   | "overview"
   | "articles"
+  | "feeds"
   | "builder"
   | "buses"
   | "directory"
@@ -233,12 +234,19 @@ export interface AdsManagementConfig {
     enabled: boolean;
     publisherId: string;
     autoAds: boolean;
+    ampAutoAds: boolean;
+    gaId: string;
+    gaEnabled: boolean;
+    gtmId: string;
+    gscCode: string;
     slots: AdSlot[];
     adsTxtContent: string;
   };
   admob: {
     publisherId: string;
     testMode: boolean;
+    bannerPosition: "bottom" | "top";
+    interstitialCooldownSec: number;
     android: AdMobPlatformConfig;
     ios: AdMobPlatformConfig;
   };

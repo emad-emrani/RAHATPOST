@@ -53,10 +53,28 @@ export const isNativeApp = (): boolean => {
   }
 };
 
+type LiveRuntimeAdmob = {
+  testMode?: boolean;
+  ios?: { enabled?: boolean; appId?: string; bannerId?: string; bannerEnabled?: boolean; interstitialId?: string; interstitialEnabled?: boolean };
+  android?: { enabled?: boolean; appId?: string; bannerId?: string; bannerEnabled?: boolean; interstitialId?: string; interstitialEnabled?: boolean };
+};
+
 const getPlatformUnits = () => {
-  return Capacitor.getPlatform() === 'ios'
-    ? ADMOB_CONFIG.ios
-    : ADMOB_CONFIG.android;
+  const isIos = Capacitor.getPlatform() === 'ios';
+  const base = isIos ? ADMOB_CONFIG.ios : ADMOB_CONFIG.android;
+  const live = (typeof window !== 'undefined'
+    ? (window as unknown as { __GOOGLE_MOBILE_ADS_CONFIG__?: LiveRuntimeAdmob }).__GOOGLE_MOBILE_ADS_CONFIG__
+    : undefined);
+  const ov = isIos ? live?.ios : live?.android;
+  return {
+    appId: ov?.appId || base.appId,
+    bannerId: ov?.bannerId || base.bannerId,
+    interstitialId: ov?.interstitialId || base.interstitialId,
+    enabled: ov?.enabled !== false,
+    bannerEnabled: ov?.bannerEnabled !== false,
+    interstitialEnabled: ov?.interstitialEnabled !== false,
+    isTesting: Boolean(live?.testMode),
+  };
 };
 
 /**

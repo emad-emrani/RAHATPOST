@@ -47,7 +47,7 @@ export function sanitizePopup(i: unknown): PopupData {
   return {
     title: str(x.title, 80),
     kind: x.kind === "text" ? "text" : "image",
-    image: /^[A-Za-z0-9/_.-]{1,200}$/.test(String(x.image ?? "")) ? String(x.image) : "",
+    image: /^(?:https?:\/\/[^\s"'<>]{4,500}|[A-Za-z0-9/_.-]{1,200})$/i.test(String(x.image ?? "")) ? String(x.image) : "",
     text: str(x.text, 600),
     link,
     enabled: x.enabled === true,

@@ -248,161 +248,96 @@ function Home() {
       icon: string;
       url: string;
     }[] = [];
-    const seenNames = new Set<string>();
 
-    const emojiToIcon: Record<string, string> = {
-      "✨": "sparkles",
-      "📰": "news",
-      "📺": "tv",
-      "🔴": "tv",
-      "⚽": "trophy",
-      "🚌": "bus",
-      "📢": "ad",
-      "🚨": "siren",
-      "📍": "pin",
-      "🛍️": "store",
-      "💼": "store",
-      "🌍": "globe",
-      "💻": "cpu",
-    };
+    const normSec = (raw: string): string =>
+      String(raw ?? "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}✨•·|_-]/gu, " ")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/و\s+/g, "و")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
 
-    const pickIconForName = (n: string, emoji?: string) =>
-      (emoji && emojiToIcon[emoji]) ||
-      (/فن|موضة|ثقافة|مشاهير|جمال/.test(n)
+    const builtinNorms = new Set(
+      [
+        "news", "israel", "sports", "tech", "weather", "buses", "directory", "ads", "matches", "duty", "emergency", "post", "social", "install", "tiles", "slider", "search", "quicklinks",
+        "الاخبار المحليه", "اخبار محليه", "اخر الاخبار", "الاخبار", "اخبار رهط", "الشأن المحلي",
+        "اخبار اسرائيل", "المشهد الاسرائيلي",
+        "رياضه", "الرياضه", "اخبار الرياضه", "مباريات", "جدول ونتائج المباريات", "نتائج المباريات",
+        "اخبار تقنيه", "تقنيه", "التقنيه", "تكنولوجيا",
+        "الطقس", "الطقس ومواقيت الصلاه",
+        "الباصات", "باصات", "باصات رهط", "حافلات ومواصلات رهط",
+        "الدليل", "دليل محلات وخدمات رهط", "دليل المحلات", "دليل رهط",
+        "حراج", "حراج رهط", "جديد الحراج", "جديد حراج رهط",
+        "صيدليه المناوبه", "ارقام الطوارئ", "خدمه البريد", "سوشيال", "سوشيال وتريند المشاهير",
+      ].map(normSec),
+    );
+
+    const seenNorms = new Set<string>();
+    const seenIds = new Set<string>();
+
+    const pickIconForName = (n: string) =>
+      /فن|موضة|ثقافة|مشاهير|جمال/.test(n)
         ? "sparkles"
         : /رياضة|مباريات|كرة/.test(n)
           ? "trophy"
           : /تقنية|تكنولوجيا/.test(n)
             ? "cpu"
-            : "news");
+            : "news";
 
-    // 1. Custom sections from database (created in SectionAdmin like "فن و موضة")
     for (const cs of customSecsState) {
       const cleanName = cs.name.trim();
-      if (!cleanName || seenNames.has(cleanName)) continue;
-      seenNames.add(cleanName);
+      const nKey = normSec(cleanName);
+      const idKey = normSec(cs.id);
+      if (!cleanName || !nKey || builtinNorms.has(nKey) || builtinNorms.has(idKey)) continue;
+      if (seenNorms.has(nKey) || seenIds.has(idKey)) continue;
+      seenNorms.add(nKey);
+      seenIds.add(idKey);
       const qlOverride = (settings.quickLinks ?? []).find(
-        (q) => q.id.startsWith("sec") && q.title.trim() === cleanName,
+        (q) => q.id.startsWith("sec") && normSec(q.title) === nKey,
       );
       const matchedFromNews = news.items.filter(
-        (i) =>
-          i.category === cleanName ||
-          i.title.includes(cleanName) ||
-          (/فن|موضة/.test(cleanName) &&
-            /فن|موضة|ثقافة|مهرجان|أزياء|سينما|مسرح|فنان/.test(
-              `${i.title} ${i.summary} ${i.category}`,
-            )),
+        (i) => i.category === cleanName || i.title.includes(cleanName),
       );
       const mergedItems =
         cs.items.length > 0
           ? cs.items
           : matchedFromNews.length > 0
             ? matchedFromNews
-            : news.items.slice(0, 4);
+            : [];
+      if (mergedItems.length === 0) continue;
       out.push({
         id: cs.id,
         rawName: cleanName,
         name: cleanName,
         home: cs.home !== false && !qlOverride?.subtitle?.includes("مَخفي_رئيسية"),
         items: staggerSectionItems(mergedItems, 4),
-        icon: pickIconForName(cleanName, qlOverride?.emoji),
+        icon: pickIconForName(cleanName),
         url: qlOverride?.url?.trim() || `/?q=${cleanName}`,
       });
     }
 
-    // 2. Quick custom sections from siteSettings.quickLinks
     for (const q of settings.quickLinks ?? []) {
       if (!q.id.startsWith("sec")) continue;
       const cleanName = q.title.trim();
-      if (!cleanName || seenNames.has(cleanName)) continue;
-      seenNames.add(cleanName);
-      const isHiddenHome =
-        q.subtitle?.includes("مَخفي_رئيسية") || q.subtitle === " مَخفي";
-      const cat = q.url.includes("q=")
-        ? decodeURIComponent(q.url.split("q=")[1] ?? "")
-        : "";
+      const nKey = normSec(cleanName);
+      if (!cleanName || !nKey || builtinNorms.has(nKey) || seenNorms.has(nKey)) continue;
+      seenNorms.add(nKey);
+      seenIds.add(normSec(q.id));
+      const isHiddenHome = q.subtitle?.includes("مَخفي_رئيسية") || q.subtitle === " مَخفي";
       const matched = news.items.filter(
-        (i) =>
-          (cat &&
-            (i.category === cat ||
-              i.title.includes(cat) ||
-              i.summary.includes(cat))) ||
-          i.category === cleanName ||
-          i.title.includes(cleanName) ||
-          (/فن|موضة/.test(cleanName) &&
-            /فن|موضة|ثقافة|مهرجان|أزياء|سينما|مسرح|فنان/.test(
-              `${i.title} ${i.summary} ${i.category}`,
-            )),
+        (i) => i.category === cleanName || i.title.includes(cleanName),
       );
+      if (matched.length === 0) continue;
       out.push({
         id: q.id,
         rawName: cleanName,
         name: `${q.emoji ? q.emoji + " " : ""}${cleanName}`,
         home: !isHiddenHome,
-        items: staggerSectionItems(
-          matched.length > 0 ? matched : news.items.slice(0, 4),
-          5,
-        ),
-        icon: pickIconForName(cleanName, q.emoji),
+        items: staggerSectionItems(matched, 5),
+        icon: pickIconForName(cleanName),
         url: q.url?.trim() || `/?q=${cleanName}`,
-      });
-    }
-
-    // 3. Also discover any custom section present in topbarcfg or slidercfg (/csec~.../) or default "فن و موضة"
-    const extraCustomNames = new Set<string>();
-    const topCfg = (settings.quickLinks ?? []).find((q) => q.id === "topbarcfg");
-    if (topCfg && topCfg.url.startsWith("/__top?")) {
-      const labels = (topCfg.subtitle ?? "").split("|");
-      const pairs = topCfg.url.slice(7).split("|").filter(Boolean);
-      pairs.forEach((p, idx) => {
-        const colon = p.indexOf(":");
-        const rawTo = (colon > 0 ? p.slice(colon + 1) : p).replace(/%20/g, " ");
-        const lbl = (labels[idx] ?? "").trim();
-        if (lbl && (rawTo.includes("?q=") || p.startsWith("sparkles:"))) {
-          extraCustomNames.add(lbl);
-        }
-      });
-    }
-    const sliderCfgItem = (settings.quickLinks ?? []).find(
-      (q) => q.id === "slidercfg",
-    );
-    if (sliderCfgItem?.url?.startsWith("/__hord?")) {
-      for (const token of sliderCfgItem.url.slice(8).split("|").filter(Boolean)) {
-        const colon = token.lastIndexOf(":");
-        const rawKey = (colon > 0 ? token.slice(0, colon) : token).replace(
-          /%20/g,
-          " ",
-        );
-        if (rawKey.startsWith("csec~")) {
-          const cName = rawKey.slice(5).trim();
-          if (cName) extraCustomNames.add(cName);
-        }
-      }
-    }
-
-    for (const cName of extraCustomNames) {
-      if (!cName || seenNames.has(cName)) continue;
-      seenNames.add(cName);
-      const matched = news.items.filter(
-        (i) =>
-          i.category === cName ||
-          i.title.includes(cName) ||
-          (/فن|موضة/.test(cName) &&
-            /فن|موضة|ثقافة|مهرجان|أزياء|سينما|مسرح|فنان/.test(
-              `${i.title} ${i.summary} ${i.category}`,
-            )),
-      );
-      out.push({
-        id: `csec-${cName}`,
-        rawName: cName,
-        name: `${/فن|موضة|ثقافة/.test(cName) ? "✨ " : ""}${cName}`,
-        home: true,
-        items: staggerSectionItems(
-          matched.length > 0 ? matched : news.items.slice(0, 4),
-          6,
-        ),
-        icon: pickIconForName(cName),
-        url: `/?q=${cName}`,
       });
     }
 
@@ -760,7 +695,7 @@ function Home() {
             </ul>
           </section>
         ) : null}
-        {dirHub.showOnHome ? directoryPreview : null}
+        {directoryPreview}
       </>
     ),
     ads: (
@@ -805,14 +740,32 @@ function Home() {
     emergency: <InteractiveEmergencyHomeSection />,
   };
 
-  // Build the homepage section order from slidercfg (/hord) + settings.home + all visibleCustomSections
+  // Build the homepage section order from settings.home + slidercfg (/hord) with strict deduplication
   const order: ExtendedHomeSectionId[] = (() => {
-    const sliderItem = (settings.quickLinks ?? []).find(
-      (q) => q.id === "slidercfg",
-    );
-    const hordRaw = sliderItem?.url?.startsWith("/__hord?")
-      ? sliderItem.url.slice(8)
-      : "";
+    const csecAliasToCanonical = new Map<string, ExtendedHomeSectionId>();
+    for (const cs of visibleCustomSections) {
+      const canon = `csec~${cs.id}` as ExtendedHomeSectionId;
+      csecAliasToCanonical.set(`csec~${cs.id}`.toLowerCase(), canon);
+      csecAliasToCanonical.set(`csec~${cs.rawName}`.toLowerCase(), canon);
+      csecAliasToCanonical.set(`csec~${cs.name}`.toLowerCase(), canon);
+    }
+
+    const resolveKey = (rawKey: string): ExtendedHomeSectionId | null => {
+      const k = rawKey.trim();
+      if (!k) return null;
+      if (k.startsWith("csec~")) {
+        return csecAliasToCanonical.get(k.toLowerCase()) ?? null;
+      }
+      return k as ExtendedHomeSectionId;
+    };
+
+    const homeVisMap = new Map<string, boolean>();
+    for (const h of settings.home) {
+      homeVisMap.set(h.id, h.visible);
+    }
+
+    const sliderItem = (settings.quickLinks ?? []).find((q) => q.id === "slidercfg");
+    const hordRaw = sliderItem?.url?.startsWith("/__hord?") ? sliderItem.url.slice(8) : "";
 
     const hiddenByHord = new Set<string>();
     const customConfiguredOrder: ExtendedHomeSectionId[] = [];
@@ -820,15 +773,14 @@ function Home() {
     if (hordRaw) {
       for (const token of hordRaw.split("|").filter(Boolean)) {
         const colon = token.lastIndexOf(":");
-        const rawKey = (colon > 0 ? token.slice(0, colon) : token).replace(
-          /%20/g,
-          " ",
-        );
+        const rawKey = (colon > 0 ? token.slice(0, colon) : token).replace(/%20/g, " ");
         const vis = colon > 0 ? token.slice(colon + 1) !== "0" : true;
-        if (!vis) {
-          hiddenByHord.add(rawKey);
+        const resolved = resolveKey(rawKey);
+        if (!resolved) continue;
+        if (!vis && !((resolved === "buses" || resolved === "directory") && homeVisMap.get(resolved) !== false)) {
+          hiddenByHord.add(resolved);
         } else {
-          customConfiguredOrder.push(rawKey as ExtendedHomeSectionId);
+          customConfiguredOrder.push(resolved);
         }
       }
     }
@@ -837,55 +789,34 @@ function Home() {
       .filter((h) => h.visible && !hiddenByHord.has(h.id))
       .map((h) => h.id as ExtendedHomeSectionId);
 
-    let working: ExtendedHomeSectionId[] =
-      customConfiguredOrder.length > 0 ? [...customConfiguredOrder] : [...rawOrder];
+    const combined: ExtendedHomeSectionId[] =
+      customConfiguredOrder.length > 0 ? [...customConfiguredOrder, ...rawOrder] : [...rawOrder];
 
-    // Append any visible built-in sections that were not in customConfiguredOrder
-    for (const bId of rawOrder) {
-      if (!working.includes(bId)) working.push(bId);
-    }
-
-    // Automatically inject any visible custom section (like "فن و موضة" or newly added sections) if not yet placed in working
     for (const cs of visibleCustomSections) {
-      const cKey = `csec~${cs.rawName}` as ExtendedHomeSectionId;
-      if (!cs.home || hiddenByHord.has(cKey)) continue;
-      if (!working.includes(cKey)) {
-        const newsIdx = working.indexOf("news");
-        if (newsIdx !== -1) {
-          working.splice(newsIdx + 1, 0, cKey);
-        } else {
-          working.push(cKey);
-        }
+      const canon = `csec~${cs.id}` as ExtendedHomeSectionId;
+      if (!cs.home || hiddenByHord.has(canon)) continue;
+      if (!combined.includes(canon)) {
+        const newsIdx = combined.indexOf("news");
+        if (newsIdx !== -1) combined.splice(newsIdx + 1, 0, canon);
+        else combined.push(canon);
       }
     }
 
-    // Ensure matches widget is included
-    if (!working.includes("matches") && !hiddenByHord.has("matches")) {
-      const newsIdx = working.indexOf("news");
-      const hasLive = Boolean(
-        matches?.matches?.some(
-          (m) =>
-            m.status === "in" ||
-            (m as { streamUrl?: string }).streamUrl ||
-            (m.note && /https?:\/\//i.test(m.note)),
-        ),
-      );
-      if (newsIdx !== -1) {
-        working.splice(hasLive ? newsIdx : newsIdx + 1, 0, "matches");
-      } else {
-        working.unshift("matches");
-      }
+    const seenFinal = new Set<string>();
+    let uniqueWorking: ExtendedHomeSectionId[] = [];
+    for (const item of combined) {
+      if (!item || seenFinal.has(item)) continue;
+      if (!item.startsWith("csec~") && homeVisMap.get(item) === false) continue;
+      if (hiddenByHord.has(item)) continue;
+      seenFinal.add(item);
+      uniqueWorking.push(item);
     }
 
-    // Keep install banner at bottom
-    if (working.includes("install")) {
-      working = [
-        ...working.filter((id) => id !== "install"),
-        "install",
-      ];
+    if (uniqueWorking.includes("install")) {
+      uniqueWorking = [...uniqueWorking.filter((id) => id !== "install"), "install"];
     }
 
-    return working;
+    return uniqueWorking;
   })();
   const TOP: ExtendedHomeSectionId[] = ["weather", "slider", "search"];
 
@@ -941,8 +872,6 @@ function Home() {
               {order.map((id) => (
                 <Fragment key={id}>{trv(blocks[id])}</Fragment>
               ))}
-              {!order.includes("matches") ? blocks.matches : null}
-              {!order.includes("directory") ? directoryPreview : null}
             </>
           )}
         </div>

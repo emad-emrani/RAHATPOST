@@ -7,6 +7,7 @@ import {
   Newspaper,
   PanelRightClose,
   PanelRightOpen,
+  Rss,
   Settings,
   ShieldCheck,
   Store,
@@ -41,6 +42,13 @@ export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
       allowedRoles: ["super_admin", "editor"],
     },
     {
+      id: "feeds",
+      label: "روابط التغذية (RSS)",
+      shortLabel: "التغذية",
+      icon: <Rss className="size-5 shrink-0" />,
+      allowedRoles: ["super_admin", "editor"],
+    },
+    {
       id: "builder",
       label: "باني الرئيسية والقائمة",
       shortLabel: "الباني",
@@ -71,7 +79,7 @@ export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
     },
     {
       id: "ads",
-      label: "إدارة الإعلانات (Web & App)",
+      label: "الإعلانات والمنبثقة (AdSense & AdMob)",
       shortLabel: "الإعلانات",
       icon: <Megaphone className="size-5 shrink-0" />,
       allowedRoles: ["super_admin"],

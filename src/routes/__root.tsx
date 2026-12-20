@@ -452,55 +452,92 @@ export const Route = createRootRoute({
 
 const NO_ADSENSE_PATHS = /^\/(admin|login|reset-password|app-auth|my-|cart|orders|store|haraj|ads|submit)/;
 
+type PlatformAdUnitSet = {
+  enabled: boolean;
+  appId: string;
+  bannerId: string;
+  bannerEnabled: boolean;
+  interstitialId: string;
+  interstitialEnabled: boolean;
+  nativeId: string;
+  nativeEnabled: boolean;
+};
+
 type ParsedMobileAdsConfig = {
   ampAds: boolean;
-  enabled: boolean;
+  testMode: boolean;
   pos: "b" | "t";
+  cooldownMs: number;
   androidAppId: string;
   iosAppId: string;
-  bannerAdUnitId: string;
-  interstitialAdUnitId: string;
+  android: PlatformAdUnitSet;
+  ios: PlatformAdUnitSet;
 };
 
 function parseRootMobileAdsConfig(
-  quickLinks: { id: string; title?: string }[] | undefined,
-  adsensePub: string,
+  quickLinks: { id: string; title?: string; subtitle?: string }[] | undefined,
+  _adsensePub: string,
 ): ParsedMobileAdsConfig {
   const sliderItem = (quickLinks ?? []).find((q) => q.id === "slidercfg");
-  const titleFlags = sliderItem?.title ?? "";
-  const ampAds = !titleFlags.includes("amp:0");
-  let enabled = true;
+  const ampAds = !(sliderItem?.title ?? "").includes("amp:0");
+
+  const defaultUnit: PlatformAdUnitSet = {
+    enabled: true,
+    appId: "ca-app-pub-3208893837455367~8886366535",
+    bannerId: "ca-app-pub-3208893837455367/8546954170",
+    bannerEnabled: true,
+    interstitialId: "ca-app-pub-3208893837455367/5439951244",
+    interstitialEnabled: true,
+    nativeId: "ca-app-pub-3208893837455367/6123987410",
+    nativeEnabled: true,
+  };
+
+  let android: PlatformAdUnitSet = { ...defaultUnit };
+  let ios: PlatformAdUnitSet = { ...defaultUnit, nativeId: "ca-app-pub-3208893837455367/7291846321" };
+  let testMode = false;
   let pos: "b" | "t" = "b";
-  let androidApp = "3347511713";
-  let iosApp = "1458002511";
-  let bannerUnit = "6300978111";
-  let interstitialUnit = "";
-  for (const part of titleFlags.split("|")) {
-    if (part.startsWith("m:")) {
-      const mParts = part.slice(2).split(",");
-      if (mParts[0] !== undefined) enabled = mParts[0] !== "0";
-      if (mParts[1] === "t" || mParts[1] === "b") pos = mParts[1];
-      if (mParts[2]) androidApp = mParts[2];
-      if (mParts[3]) iosApp = mParts[3];
-      if (mParts[4] !== undefined) bannerUnit = mParts[4];
-      if (mParts[5] !== undefined) interstitialUnit = mParts[5];
+  let cooldownMs = 180_000;
+
+  const admobItem = (quickLinks ?? []).find((q) => q.id === "admobcfg");
+  if (admobItem?.subtitle) {
+    try {
+      const rawJson = fromBase64Url(admobItem.subtitle);
+      if (rawJson) {
+        const parsed = JSON.parse(rawJson) as {
+          testMode?: boolean;
+          bannerPosition?: "bottom" | "top";
+          interstitialCooldownSec?: number;
+          android?: Partial<PlatformAdUnitSet>;
+          ios?: Partial<PlatformAdUnitSet>;
+        };
+        testMode = Boolean(parsed.testMode);
+        pos = parsed.bannerPosition === "top" ? "t" : "b";
+        if (typeof parsed.interstitialCooldownSec === "number" && parsed.interstitialCooldownSec >= 30) {
+          cooldownMs = parsed.interstitialCooldownSec * 1000;
+        }
+        if (parsed.android) android = { ...android, ...parsed.android };
+        if (parsed.ios) ios = { ...ios, ...parsed.ios };
+      }
+    } catch {
+      /* fallback to approved Rahat Post AdMob defaults */
     }
   }
-  const pubDigits = (adsensePub || DEFAULT_ADSENSE_PUB).replace(/[^0-9]/g, "") || "9063892572843254";
+
   return {
     ampAds,
-    enabled,
+    testMode,
     pos,
-    androidAppId: `ca-app-pub-${pubDigits}~${androidApp}`,
-    iosAppId: `ca-app-pub-${pubDigits}~${iosApp}`,
-    bannerAdUnitId: bannerUnit ? `ca-app-pub-${pubDigits}/${bannerUnit}` : "",
-    interstitialAdUnitId: interstitialUnit ? `ca-app-pub-${pubDigits}/${interstitialUnit}` : "",
+    cooldownMs,
+    androidAppId: android.appId,
+    iosAppId: ios.appId,
+    android,
+    ios,
   };
 }
 
 /**
- * Bridges the Google Mobile Ads SDK (@capacitor-community/admob) inside the Android & iOS
- * Capacitor app, automatically hiding native banners on restricted routes (/store, /haraj, etc.).
+ * Live Google Mobile Ads SDK (@capacitor-community/admob) Bridge for BOTH Android & iOS apps.
+ * Automatically picks iOS units + Apple ATT prompt on iPhone/iPad, and Android units on Android.
  */
 function GoogleMobileAdsBridge({
   config,
@@ -513,6 +550,7 @@ function GoogleMobileAdsBridge({
 }) {
   const initializedRef = useRef(false);
   const bannerVisibleRef = useRef(false);
+  const lastInterstitialAtRef = useRef(0);
   const articleVisitsRef = useRef(0);
 
   useEffect(() => {
@@ -525,6 +563,7 @@ function GoogleMobileAdsBridge({
         Plugins?: {
           AdMob?: {
             initialize: (opts?: Record<string, unknown>) => Promise<void>;
+            trackingAuthorizationStatus?: () => Promise<{ status?: string }>;
             requestTrackingAuthorization?: () => Promise<void>;
             showBanner: (opts: Record<string, unknown>) => Promise<void>;
             hideBanner: () => Promise<void>;
@@ -537,20 +576,23 @@ function GoogleMobileAdsBridge({
     };
 
     win.__GOOGLE_MOBILE_ADS_CONFIG__ = {
-      sdk: "Google Mobile Ads SDK v23.6.0",
+      sdk: "Google Mobile Ads SDK",
       plugin: "@capacitor-community/admob",
       ...config,
       allowAdsOnPage,
     };
 
+    const isNative = Boolean(win.Capacitor?.isNativePlatform?.());
+    const platform = win.Capacitor?.getPlatform?.() === "ios" ? "ios" : "android";
+    const unit = platform === "ios" ? config.ios : config.android;
     const admob = win.Capacitor?.Plugins?.AdMob;
-    if (!admob) return;
+    if (!isNative || !admob) return;
 
     let cancelled = false;
 
     const syncMobileAds = async () => {
       try {
-        if (!config.enabled || !allowAdsOnPage || !config.bannerAdUnitId) {
+        if (!unit.enabled || !allowAdsOnPage) {
           if (bannerVisibleRef.current) {
             bannerVisibleRef.current = false;
             await admob.hideBanner().catch(() => {});
@@ -561,40 +603,60 @@ function GoogleMobileAdsBridge({
 
         if (!initializedRef.current) {
           initializedRef.current = true;
-          await admob.initialize({ initializeForTesting: false }).catch(() => {});
-          if (typeof admob.requestTrackingAuthorization === "function") {
-            await admob.requestTrackingAuthorization().catch(() => {});
+          if (platform === "ios" && typeof admob.requestTrackingAuthorization === "function") {
+            await new Promise((r) => setTimeout(r, 1200));
+            try {
+              const st = await admob.trackingAuthorizationStatus?.();
+              if (!st || st.status === "notDetermined") {
+                await admob.requestTrackingAuthorization();
+              }
+            } catch {
+              /* ATT skipped */
+            }
           }
+          await admob.initialize({ initializeForTesting: config.testMode }).catch(() => {});
         }
 
         if (cancelled) return;
 
-        await admob
-          .showBanner({
-            adId: config.bannerAdUnitId,
-            adSize: "ADAPTIVE_BANNER",
-            position: config.pos === "t" ? "TOP_CENTER" : "BOTTOM_CENTER",
-            margin: config.pos === "b" ? 56 : 0,
-            isTesting: false,
-          })
-          .then(() => {
-            bannerVisibleRef.current = true;
-          })
-          .catch(() => {});
+        if (unit.bannerEnabled && unit.bannerId) {
+          await admob
+            .showBanner({
+              adId: unit.bannerId,
+              adSize: "ADAPTIVE_BANNER",
+              position: config.pos === "t" ? "TOP_CENTER" : "BOTTOM_CENTER",
+              margin: config.pos === "b" ? 56 : 0,
+              isTesting: config.testMode,
+            })
+            .then(() => {
+              bannerVisibleRef.current = true;
+            })
+            .catch(() => {});
+        } else if (bannerVisibleRef.current) {
+          bannerVisibleRef.current = false;
+          await admob.hideBanner().catch(() => {});
+          await admob.removeBanner().catch(() => {});
+        }
 
-        // Optional Interstitial Ad on article reads (at most once every 4 articles)
+        // Interstitial Ad on article/section reads with safe cooldown across both Android & iOS
         if (
-          config.interstitialAdUnitId &&
-          /^\/(news|israel-news)\/[^/]+/.test(pathname) &&
+          unit.interstitialEnabled &&
+          unit.interstitialId &&
+          /^\/(news|israel-news|sports-news|tech-news)/.test(pathname) &&
           typeof admob.prepareInterstitial === "function" &&
           typeof admob.showInterstitial === "function"
         ) {
           articleVisitsRef.current += 1;
-          if (articleVisitsRef.current % 4 === 0) {
+          const nowMs = Date.now();
+          if (
+            articleVisitsRef.current % 3 === 0 &&
+            nowMs - lastInterstitialAtRef.current >= config.cooldownMs
+          ) {
+            lastInterstitialAtRef.current = nowMs;
             await admob
               .prepareInterstitial({
-                adId: config.interstitialAdUnitId,
-                isTesting: false,
+                adId: unit.interstitialId,
+                isTesting: config.testMode,
               })
               .then(() => admob.showInterstitial?.())
               .catch(() => {});
@@ -610,20 +672,10 @@ function GoogleMobileAdsBridge({
     return () => {
       cancelled = true;
     };
-  }, [
-    allowAdsOnPage,
-    config.androidAppId,
-    config.bannerAdUnitId,
-    config.enabled,
-    config.interstitialAdUnitId,
-    config.iosAppId,
-    config.pos,
-    pathname,
-  ]);
+  }, [allowAdsOnPage, config, pathname]);
 
   return null;
 }
-
 function RootComponent() {
   const { settings, i18n, nativeShell } = Route.useLoaderData();
   const location = useLocation();

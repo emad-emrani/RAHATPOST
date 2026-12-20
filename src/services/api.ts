@@ -1,6 +1,7 @@
 import { INITIAL_ADMIN_DATA } from "@/data/mockData";
 import type {
   AdminDashboardState,
+  AdsManagementConfig,
   Article,
   ArticleCategory,
   BreakingNewsBarConfig,
@@ -8,6 +9,7 @@ import type {
 } from "@/components/admin/types";
 import { adminGetSiteSettings, adminSaveSiteSettings } from "@/lib/site-settings/api";
 import {
+  AD_PLACEMENTS,
   DEFAULT_SETTINGS,
   HOME_SECTIONS,
   NAV_ITEMS,
@@ -33,6 +35,26 @@ function encodePayload(obj: unknown): string {
   return btoa(bin);
 }
 
+function toBase64Url(jsonStr: string): string {
+  return encodePayload(JSON.parse(jsonStr))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function fromBase64Url<T>(b64u: string): T | null {
+  try {
+    const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function callAdminServerRpc<T = Record<string, unknown>>(
   action: string,
   payload: Record<string, unknown> = {},
@@ -53,9 +75,6 @@ export async function callAdminServerRpc<T = Record<string, unknown>>(
 function mapStaffCategoryToAdmin(cat: string): ArticleCategory {
   if (cat === "رياضة") return "الرياضة";
   if (cat === "أعمال") return "الاقتصاد";
-  if (cat === "بلدية" || cat === "رهط" || cat === "النقب" || cat === "تعليم" || cat === "صحة" || cat === "مجتمع") {
-    return "الشأن المحلي";
-  }
   return "الشأن المحلي";
 }
 
@@ -88,7 +107,7 @@ export async function checkServerConnection(): Promise<{ online: boolean; latenc
 
 /**
  * Loads full Admin Dashboard state from live PostgreSQL / Server Functions,
- * falling back gracefully to mockData + localStorage so the UI never fails or shows a white screen.
+ * strictly preserving ALL existing AdSense (publisherId, slots, GA4, GTM, GSC, AMP) & AdMob (Android & iOS) settings!
  */
 export async function loadAdminDashboardState(): Promise<{
   state: AdminDashboardState;
@@ -101,7 +120,16 @@ export async function loadAdminDashboardState(): Promise<{
       const cached = window.localStorage.getItem(LOCAL_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached) as Partial<AdminDashboardState>;
-        base = { ...base, ...parsed };
+        base = {
+          ...base,
+          ...parsed,
+          ads: {
+            ...base.ads,
+            ...(parsed.ads ?? {}),
+            adsense: { ...base.ads.adsense, ...(parsed.ads?.adsense ?? {}) },
+            admob: { ...base.ads.admob, ...(parsed.ads?.admob ?? {}) },
+          },
+        };
       }
     } catch {
       /* ignore corrupt local cache */
@@ -125,12 +153,21 @@ export async function loadAdminDashboardState(): Promise<{
     if (rpcSnap.status === "fulfilled" && rpcSnap.value?.ok) {
       connectedToServer = true;
       if (rpcSnap.value.state && typeof rpcSnap.value.state === "object") {
+        const srv = rpcSnap.value.state;
         base = {
           ...base,
-          ...rpcSnap.value.state,
-          kpis: {
-            ...base.kpis,
-            ...(rpcSnap.value.state.kpis ?? {}),
+          ...srv,
+          kpis: { ...base.kpis, ...(srv.kpis ?? {}) },
+          ads: {
+            ...base.ads,
+            ...(srv.ads ?? {}),
+            adsense: { ...base.ads.adsense, ...(srv.ads?.adsense ?? {}) },
+            admob: {
+              ...base.ads.admob,
+              ...(srv.ads?.admob ?? {}),
+              android: { ...base.ads.admob.android, ...(srv.ads?.admob?.android ?? {}) },
+              ios: { ...base.ads.admob.ios, ...(srv.ads?.admob?.ios ?? {}) },
+            },
           },
         };
       }
@@ -139,10 +176,11 @@ export async function loadAdminDashboardState(): Promise<{
       }
     }
 
-    // Merge real SiteSettings (announcement, theme, AdSense, homepage order, navbar)
+    // Authoritative merge from live SiteSettings (NEVER lose existing AdSense, slots, GA4, GTM, GSC, or AdMob!)
     if (siteRes.status === "fulfilled" && siteRes.value?.authed && siteRes.value.settings) {
       connectedToServer = true;
       const st = siteRes.value.settings;
+
       if (st.announce?.text) {
         base.breakingNews = {
           ...base.breakingNews,
@@ -151,6 +189,7 @@ export async function loadAdminDashboardState(): Promise<{
           link: st.announce.link || "/news",
         };
       }
+
       base.system.appearance = {
         ...base.system.appearance,
         siteName: st.texts.siteName || base.system.appearance.siteName,
@@ -158,24 +197,96 @@ export async function loadAdminDashboardState(): Promise<{
         logoUrl: st.logoKey ? mediaUrl(st.logoKey) : base.system.appearance.logoUrl,
         primaryColor: st.theme.primary ? st.theme.primary.toUpperCase() : base.system.appearance.primaryColor,
       };
+
+      const sliderItem = (st.quickLinks ?? []).find((q) => q.id === "slidercfg");
+      const ampAutoAds = !(sliderItem?.title ?? "").includes("amp:0");
+
+      // Preserve live AdSense publisher ID, slots, GA4, GTM, and GSC verbatim from SiteSettings.google!
+      const liveSlots =
+        Array.isArray(st.google.slots) && st.google.slots.length > 0
+          ? st.google.slots.map((s, idx) => ({
+              id: s.id || `slot0${idx + 1}`,
+              name: AD_PLACEMENTS[s.placement] || `وحدة إعلانية #${idx + 1}`,
+              slotId: s.slot,
+              placement: s.placement,
+              format: "auto" as const,
+              enabled: true,
+            }))
+          : base.ads.adsense.slots;
+
       base.ads.adsense = {
         ...base.ads.adsense,
         enabled: st.google.adsenseEnabled,
         publisherId: st.google.adsensePub || base.ads.adsense.publisherId,
         autoAds: st.google.autoAds,
+        ampAutoAds,
+        gaId: st.google.gaId ?? "",
+        gaEnabled: Boolean(st.google.gaEnabled),
+        gtmId: st.google.gtmId ?? "",
+        gscCode: st.google.gscCode ?? "",
+        slots: liveSlots,
       };
 
-      // Sync visibility & ordering from real SiteSettings.home
+      // Load live AdMob config from quickLinks `admobcfg` if present
+      const admobItem = (st.quickLinks ?? []).find((q) => q.id === "admobcfg");
+      if (admobItem?.subtitle) {
+        const decodedAdmob = fromBase64Url<AdsManagementConfig["admob"]>(admobItem.subtitle);
+        if (decodedAdmob && decodedAdmob.android && decodedAdmob.ios) {
+          base.ads.admob = {
+            ...base.ads.admob,
+            ...decodedAdmob,
+            android: { ...base.ads.admob.android, ...decodedAdmob.android },
+            ios: { ...base.ads.admob.ios, ...decodedAdmob.ios },
+          };
+        }
+      }
+
+      // Ensure ads.txt contains BOTH active Web AdSense pub and Mobile AdMob pub
+      const requiredPubs = new Set<string>(["pub-9063892572843254", "pub-3208893837455367"]);
+      const webPubClean = (base.ads.adsense.publisherId || "").replace(/^ca-/, "").trim();
+      const mobPubClean = (base.ads.admob.publisherId || "").replace(/^ca-/, "").trim();
+      if (/^pub-\d{10,20}$/.test(webPubClean)) requiredPubs.add(webPubClean);
+      if (/^pub-\d{10,20}$/.test(mobPubClean)) requiredPubs.add(mobPubClean);
+      const curTxt = base.ads.adsense.adsTxtContent || "";
+      const txtLines = curTxt
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      for (const p of requiredPubs) {
+        if (!txtLines.some((l) => l.includes(p))) {
+          txtLines.push(`google.com, ${p}, DIRECT, f08c47fec0942fa0`);
+        }
+      }
+      base.ads.adsense.adsTxtContent = txtLines.join("\n");
+
+      // Sync visibility & ordering from real SiteSettings.home (strictly deduplicated by siteSectionKey)
+      const templateByKey = new Map(
+        INITIAL_ADMIN_DATA.homeSections.map((s) => [s.siteSectionKey, s]),
+      );
+      const mergedSecs = [...base.homeSections];
+      for (const [k, tmpl] of templateByKey.entries()) {
+        if (!mergedSecs.some((x) => x.siteSectionKey === k)) {
+          mergedSecs.push(structuredClone(tmpl));
+        }
+      }
+      const seenKeys = new Set<string>();
+      const uniqueSecs = mergedSecs.filter((s) => {
+        if (!s.siteSectionKey || seenKeys.has(s.siteSectionKey)) return false;
+        seenKeys.add(s.siteSectionKey);
+        return true;
+      });
       if (Array.isArray(st.home) && st.home.length > 0) {
         const orderMap = new Map<string, { idx: number; visible: boolean }>();
         st.home.forEach((h, idx) => orderMap.set(h.id, { idx, visible: h.visible }));
-        base.homeSections = [...base.homeSections]
+        base.homeSections = uniqueSecs
           .map((sec) => {
             const hit = orderMap.get(sec.siteSectionKey);
             return hit ? { ...sec, visible: hit.visible, order: hit.idx + 1 } : sec;
           })
           .sort((a, b) => a.order - b.order)
           .map((sec, i) => ({ ...sec, order: i + 1 }));
+      } else {
+        base.homeSections = uniqueSecs.map((sec, i) => ({ ...sec, order: i + 1 }));
       }
     }
 
@@ -268,8 +379,8 @@ export async function loadAdminDashboardState(): Promise<{
 }
 
 /**
- * Persists Admin Dashboard state to BOTH PostgreSQL (`auth_settings`) and live `SiteSettings` / `MatchesSettings`
- * so public pages on rahatpost.com reflect changes immediately.
+ * Persists Admin Dashboard state to PostgreSQL (`auth_settings`) AND live `SiteSettings`
+ * preserving all AdSense/GA4/GTM/GSC info and syncing AdMob live to both Android & iOS Capacitor apps!
  */
 export async function saveAdminDashboardState(state: AdminDashboardState): Promise<{
   ok: boolean;
@@ -285,18 +396,15 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
   }
 
   try {
-    // 1. Save full structured dashboard state via /admin RPC
     const rpcPromise = callAdminServerRpc<{ ok?: boolean; message?: string }>("admin-dashboard-save", {
       state,
       adsTxt: state.ads.adsense.adsTxtContent,
     });
 
-    // 2. Sync live SiteSettings (Homepage section ordering, Navbar, Breaking News banner, Theme, AdSense)
     const siteSyncPromise = (async () => {
       const currentRes = await adminGetSiteSettings();
       const baseSettings: SiteSettings = currentRes.settings ?? structuredClone(DEFAULT_SETTINGS);
 
-      // Build ordered home toggles: put buses at top if pinToHomeTop is enabled
       const sortedHomeSecs = [...state.homeSections].sort((a, b) => {
         if (state.buses.pinToHomeTop) {
           if (a.siteSectionKey === "buses") return -1;
@@ -319,7 +427,6 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
         }
       }
 
-      // Build ordered nav toggles
       const knownNavIds = Object.keys(NAV_ITEMS) as NavId[];
       const navToggles: Toggle<NavId>[] = [];
       for (const nav of [...state.navbarLinks].sort((a, b) => a.order - b.order)) {
@@ -334,8 +441,12 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
         }
       }
 
+      // Extract logoKey if logoUrl points to /media/<32hex>.jpg|webp
+      const logoKeyMatch = state.system.appearance.logoUrl.match(/([a-f0-9]{32}\.(?:webp|jpg))/i);
+
       const nextSettings: SiteSettings = {
         ...baseSettings,
+        logoKey: logoKeyMatch ? logoKeyMatch[1] : baseSettings.logoKey,
         texts: {
           ...baseSettings.texts,
           siteName: state.system.appearance.siteName,
@@ -354,16 +465,23 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
           scope: "all",
           rev: String(Date.now()).slice(-8),
         },
+        // Strictly preserve all Google AdSense, Slots, GA4, GTM, and Search Console values!
         google: {
           ...baseSettings.google,
           adsenseEnabled: state.ads.adsense.enabled,
           adsensePub:
             normalizeAdsensePub(state.ads.adsense.publisherId) || baseSettings.google.adsensePub,
           autoAds: state.ads.adsense.autoAds,
+          gaId: state.ads.adsense.gaId.trim() || baseSettings.google.gaId,
+          gaEnabled: state.ads.adsense.gaEnabled,
+          gtmId: state.ads.adsense.gtmId.trim() || baseSettings.google.gtmId,
+          gscCode: state.ads.adsense.gscCode.trim() || baseSettings.google.gscCode,
           slots: state.ads.adsense.slots
             .filter((s) => s.enabled && /^\d{6,20}$/.test(s.slotId))
-            .map((s) => ({
-              id: s.id.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 16) || "slot01",
+            .map((s, idx) => ({
+              id:
+                s.id.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 16) ||
+                `slot0${idx + 1}`,
               slot: s.slotId,
               placement: (s.placement in { home: 1, newsList: 1, article: 1 }
                 ? s.placement
@@ -372,13 +490,106 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
         },
         home: homeToggles,
         nav: navToggles,
-        quickLinks: syncHomeOrderToSliderCfg(baseSettings.quickLinks, homeToggles),
+        quickLinks: (() => {
+          let ql = syncHomeOrderToSliderCfg(baseSettings.quickLinks, homeToggles);
+          const builtInTokens = homeToggles.map((h) => `${h.id}:${h.visible ? "1" : "0"}`);
+          const ampFlag = state.ads.adsense.ampAutoAds ? "amp:1" : "amp:0";
+          const sliderIdx = ql.findIndex((q) => q.id === "slidercfg");
+          if (sliderIdx === -1) {
+            ql = [
+              ...ql,
+              {
+                id: "slidercfg",
+                title: ampFlag,
+                subtitle: "size:md",
+                url: ("/__hord?" + builtInTokens.join("|")).slice(0, 1200),
+                emoji: "",
+              },
+            ];
+          } else {
+            const curUrl = ql[sliderIdx].url ?? "";
+            const seenCsec = new Set<string>();
+            const cleanCustom: string[] = [];
+            if (curUrl.startsWith("/__hord?")) {
+              for (const tok of curUrl.slice(8).split("|").filter(Boolean)) {
+                if (tok.startsWith("csec~")) {
+                  const baseKey = tok.split(":")[0].toLowerCase().trim();
+                  if (!seenCsec.has(baseKey)) {
+                    seenCsec.add(baseKey);
+                    cleanCustom.push(tok);
+                  }
+                }
+              }
+            }
+            const prevTitleParts = (ql[sliderIdx].title ?? "")
+              .split("|")
+              .filter((p) => p && !p.startsWith("amp:"));
+            prevTitleParts.unshift(ampFlag);
+            ql[sliderIdx] = {
+              ...ql[sliderIdx],
+              title: prevTitleParts.join("|") || ampFlag,
+              url: ("/__hord?" + [...builtInTokens, ...cleanCustom].join("|")).slice(0, 1200),
+            };
+          }
+
+          // Encode complete Android & iOS AdMob configuration into `admobcfg` so Capacitor apps apply it live!
+          const admobEncoded = toBase64Url(JSON.stringify(state.ads.admob));
+          const admobEntry = {
+            id: "admobcfg",
+            title: state.ads.admob.publisherId || "pub-3208893837455367",
+            subtitle: admobEncoded,
+            url: "/__admob",
+            emoji: "",
+          };
+          const admobIdx = ql.findIndex((q) => q.id === "admobcfg");
+          if (admobIdx !== -1) {
+            ql[admobIdx] = admobEntry;
+          } else {
+            ql = [...ql, admobEntry];
+          }
+
+          // Sync dirhubcfg home:1 / home:0
+          const dirVisible = homeToggles.find((h) => h.id === "directory")?.visible !== false;
+          const dirIdx = ql.findIndex((q) => q.id === "dirhubcfg");
+          if (dirIdx !== -1) {
+            const parts = (ql[dirIdx].subtitle ?? "")
+              .split("|")
+              .filter((p) => p && p !== "home:0" && p !== "home:1");
+            parts.unshift(dirVisible ? "home:1" : "home:0");
+            ql[dirIdx] = { ...ql[dirIdx], subtitle: parts.join("|") };
+          } else {
+            ql = [
+              ...ql,
+              {
+                id: "dirhubcfg",
+                title: "دليل محلات وخدمات رهط",
+                subtitle: dirVisible ? "home:1" : "home:0",
+                url: "/directory",
+                emoji: "",
+              },
+            ];
+          }
+
+          const builtinAr = new Set([
+            "الأخبار المحلية",
+            "آخر الأخبار",
+            "أخبار إسرائيل",
+            "رياضة",
+            "أخبار تقنية",
+            "الطقس",
+            "الباصات",
+            "باصات",
+            "الدليل",
+            "حراج",
+          ]);
+          ql = ql.filter((q) => !(q.id.startsWith("sec") && builtinAr.has(q.title.trim())));
+          return ql;
+        })(),
       };
 
       return adminSaveSiteSettings({ data: nextSettings });
     })();
 
-    // 3. Sync live MatchesSettings
     const matchesSyncPromise = (async () => {
       const mCur = await adminGetMatchesSettings();
       if (!mCur.authed || !mCur.settings) return;
@@ -399,8 +610,8 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
       ok: true,
       syncedServer: serverOk,
       message: serverOk
-        ? "تم حفظ جميع التغييرات ومزامنتها مباشرة مع خادم رهط بوست"
-        : "تم حفظ التغييرات فوراً في المتصفح (بانتظار اتصال الخادم)",
+        ? "تم حفظ ومزامنة الإعدادات وإعلانات AdSense وAdMob مع الموقع والتطبيقين"
+        : "تم حفظ التغييرات فوراً في المتصفح",
     };
   } catch {
     return {
@@ -415,10 +626,7 @@ export async function publishInstantBreakingNews(
   breaking: BreakingNewsBarConfig,
   fullState: AdminDashboardState,
 ): Promise<{ ok: boolean; message: string }> {
-  const nextState: AdminDashboardState = {
-    ...fullState,
-    breakingNews: breaking,
-  };
+  const nextState: AdminDashboardState = { ...fullState, breakingNews: breaking };
   const res = await saveAdminDashboardState(nextState);
   return {
     ok: res.ok,
@@ -470,17 +678,57 @@ export async function syncMerchantDecisionToServer(
   }
 }
 
+/**
+ * Compresses any picked image (PNG/JPEG/WebP) to <= 1600px JPEG blob and uploads raw bytes
+ * to `/api/media?kind=staff` (authenticated via admin session cookie), returning `{ url, key }`.
+ */
+async function compressImageToJpegBlob(file: File): Promise<Blob> {
+  if ((file.type === "image/jpeg" || file.type === "image/webp") && file.size <= 2_400_000) {
+    return file;
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("تعذّر ضغط الصورة"))),
+        "image/jpeg",
+        0.86,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error("تعذّر قراءة الصورة"));
+    };
+    img.src = objUrl;
+  });
+}
+
 export async function uploadImageAsset(
   file: File,
-  kind: "ad" | "business" = "ad",
+  _kind: "ad" | "business" | "staff" = "staff",
 ): Promise<{ url: string; key?: string }> {
   try {
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch(`/api/media?kind=${kind}`, {
+    const blob = await compressImageToJpegBlob(file);
+    const res = await fetch("/api/media?kind=staff", {
       method: "POST",
       credentials: "include",
-      body: fd,
+      headers: { "content-type": blob.type || "image/jpeg" },
+      body: blob,
     });
     if (res.ok) {
       const data = (await res.json()) as { ok?: boolean; key?: string };
