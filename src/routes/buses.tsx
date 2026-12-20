@@ -960,7 +960,7 @@ function BusesPage() {
         <button
           type="button"
           onClick={() => {
-            handleLocateMe();
+            locateMe();
             document.getElementById("live-bus-map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
           }}
           className="flex items-center gap-2.5 rounded-2xl border border-primary/70 bg-primary-soft/60 p-3 text-start shadow-2xs transition hover:bg-primary-soft"
