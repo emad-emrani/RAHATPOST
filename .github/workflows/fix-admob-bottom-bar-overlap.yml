@@ -1,0 +1,195 @@
+name: Fix AdMob Bottom Banner Covering Bottom Navigation Bar
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-admob-bottom-bar-overlap.yml'
+
+concurrency:
+  group: fix-admob-bottom-bar-overlap
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  fix-admob-bottom-bar:
+    if: "!contains(github.event.head_commit.message, '[skip-admob-bar-fix]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Lift Bottom Navigation Bar Above Native AdMob Banner
+        run: |
+          mkdir -p src/services
+          cat << 'ADMOB_SVC_EOF' > .admobService.ts.gz.b64
+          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
+          XgAA
+          ADMOB_SVC_EOF
+          tr -d ' \r\n' < .admobService.ts.gz.b64 | base64 -d | gunzip > src/services/admobService.ts
+          rm -f .admobService.ts.gz.b64
+
+          cat << 'BAR_PATCH_EOF' > .patch-admob-bar.cjs.gz.b64
+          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
+          8H5cYptbs9ah3EqkF4lE97G2PPkb9S3B8VQRAAA=
+          BAR_PATCH_EOF
+          tr -d ' \r\n' < .patch-admob-bar.cjs.gz.b64 | base64 -d | gunzip > .patch-admob-bar.cjs
+          node .patch-admob-bar.cjs
+          rm -f .patch-admob-bar.cjs.gz.b64 .patch-admob-bar.cjs
+
+      - name: Install Dependencies, Typecheck & Build Verification
+        run: |
+          npm ci || npm install --legacy-peer-deps
+          npm run typecheck
+          npm run build
+
+      - name: Commit & Push AdMob Bottom Bar Layout Fix
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .admobService.ts.gz.b64 .patch-admob-bar.cjs.gz.b64 .patch-admob-bar.cjs
+          git add src/services/admobService.ts src/styles.css src/routes/__root.tsx src/routes/index.tsx src/components/BetweenSectionAdMobSlot.tsx
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "fix(admob): lift bottom navigation bar above native AdMob bottom banner across Android & iOS [skip-admob-bar-fix]"
+          git push origin HEAD:main
