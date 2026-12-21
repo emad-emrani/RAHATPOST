@@ -10,6 +10,7 @@ import {
   Rss,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Store,
   X,
 } from "lucide-react";
@@ -75,6 +76,13 @@ export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
       label: "المباريات والطقس",
       shortLabel: "المباريات",
       icon: <CloudSun className="size-5 shrink-0" />,
+      allowedRoles: ["super_admin", "editor"],
+    },
+    {
+      id: "affiliate",
+      label: "عروض شي إن وعلي إكسبريس",
+      shortLabel: "العروض",
+      icon: <ShoppingBag className="size-5 shrink-0" />,
       allowedRoles: ["super_admin", "editor"],
     },
     {

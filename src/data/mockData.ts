@@ -1,3 +1,4 @@
+import { DEFAULT_AFFILIATE_STORE } from "@/lib/affiliate/types";
 import { busLines as realRahatBusLines } from "@/data/buses";
 import type { AdminDashboardState, ArticleCategory, BusLine } from "@/components/admin/types";
 
@@ -221,6 +222,16 @@ export const EXACT_HOMEPAGE_SECTIONS = [
     iconName: "Phone",
     visible: true,
     order: 17,
+  },
+  {
+    id: "sec-deals",
+    siteSectionKey: "deals",
+    title: "عروض وتسوق — شي إن وعلي إكسبريس",
+    description: "عروض ومنتجات التسويق بالعمولة من SHEIN وAliExpress (مخفي حتى التشغيل)",
+    iconName: "ShoppingBag",
+    visible: false,
+    order: 18,
+    badgeText: "Affiliate",
   },
   {
     id: "sec-install",
@@ -551,6 +562,7 @@ export const INITIAL_ADMIN_DATA: AdminDashboardState = {
       manualAlertText: "تنبيه جوي: رياح نشطة وتدنٍ في مدى الرؤية الأفقية على طرق النقب صباحاً",
     },
   },
+  affiliate: structuredClone(DEFAULT_AFFILIATE_STORE),
   ads: {
     localBanners: [
       {

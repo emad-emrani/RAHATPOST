@@ -86,8 +86,19 @@ export function AdminTopbar({
       }
     }
 
+    for (const p of state.affiliate?.products ?? []) {
+      if (p.title.toLowerCase().includes(q) || p.platform.toLowerCase().includes(q)) {
+        hits.push({
+          id: `aff-${p.id}`,
+          title: p.title,
+          categoryLabel: `عروض ${p.platform === "shein" ? "شي إن" : "علي إكسبريس"} · ${p.priceIls} ₪`,
+          targetTab: "affiliate",
+        });
+      }
+    }
+
     return hits.slice(0, 7);
-  }, [query, state.articles, state.buses.lines, state.businesses]);
+  }, [query, state.articles, state.buses.lines, state.businesses, state.affiliate?.products]);
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6">

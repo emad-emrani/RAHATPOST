@@ -16,6 +16,7 @@ import { Route as BusesRouteImport } from './routes/buses'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CityRouteImport } from './routes/city'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DealsRouteImport } from './routes/deals'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MyAdsRouteImport } from './routes/my-ads'
 import { Route as MyOrdersRouteImport } from './routes/my-orders'
@@ -96,6 +97,11 @@ const CityRoute = CityRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DealsRoute = DealsRouteImport.update({
+  id: '/deals',
+  path: '/deals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -339,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/cart': typeof CartRoute
   '/city': typeof CityRoute
   '/contact': typeof ContactRoute
+  '/deals': typeof DealsRoute
   '/login': typeof LoginRoute
   '/my-ads': typeof MyAdsRoute
   '/my-orders': typeof MyOrdersRoute
@@ -394,6 +401,7 @@ export interface FileRoutesByTo {
   '/cart': typeof CartRoute
   '/city': typeof CityRoute
   '/contact': typeof ContactRoute
+  '/deals': typeof DealsRoute
   '/login': typeof LoginRoute
   '/my-ads': typeof MyAdsRoute
   '/my-orders': typeof MyOrdersRoute
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   '/cart': typeof CartRoute
   '/city': typeof CityRoute
   '/contact': typeof ContactRoute
+  '/deals': typeof DealsRoute
   '/login': typeof LoginRoute
   '/my-ads': typeof MyAdsRoute
   '/my-orders': typeof MyOrdersRoute
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
     | '/cart'
     | '/city'
     | '/contact'
+    | '/deals'
     | '/login'
     | '/my-ads'
     | '/my-orders'
@@ -562,6 +572,7 @@ export interface FileRouteTypes {
     | '/cart'
     | '/city'
     | '/contact'
+    | '/deals'
     | '/login'
     | '/my-ads'
     | '/my-orders'
@@ -617,6 +628,7 @@ export interface FileRouteTypes {
     | '/cart'
     | '/city'
     | '/contact'
+    | '/deals'
     | '/login'
     | '/my-ads'
     | '/my-orders'
@@ -673,6 +685,7 @@ export interface RootRouteChildren {
   CartRoute: typeof CartRoute
   CityRoute: typeof CityRoute
   ContactRoute: typeof ContactRoute
+  DealsRoute: typeof DealsRoute
   LoginRoute: typeof LoginRoute
   MyAdsRoute: typeof MyAdsRoute
   MyOrdersRoute: typeof MyOrdersRoute
@@ -770,6 +783,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deals': {
+      id: '/deals'
+      path: '/deals'
+      fullPath: '/deals'
+      preLoaderRoute: typeof DealsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1105,6 +1125,7 @@ const rootRouteChildren: RootRouteChildren = {
   CartRoute: CartRoute,
   CityRoute: CityRoute,
   ContactRoute: ContactRoute,
+  DealsRoute: DealsRoute,
   LoginRoute: LoginRoute,
   MyAdsRoute: MyAdsRoute,
   MyOrdersRoute: MyOrdersRoute,

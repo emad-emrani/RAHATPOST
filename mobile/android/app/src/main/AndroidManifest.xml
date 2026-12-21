@@ -52,6 +52,7 @@
                 <data android:pathPrefix="/news" />
                 <data android:pathPrefix="/ads" />
                 <data android:pathPrefix="/directory" />
+                <data android:pathPrefix="/deals" />
                 <data android:pathPrefix="/buses" />
                 <data android:pathPrefix="/today" />
                 <data android:pathPrefix="/israel-news" />

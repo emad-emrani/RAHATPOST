@@ -1,3 +1,5 @@
+import type { AffiliateStoreConfig } from "@/lib/affiliate/types";
+
 /**
  * Strict TypeScript Interfaces for Rahat Post (رهط بوست) Admin Dashboard
  */
@@ -10,6 +12,7 @@ export type AdminTabId =
   | "buses"
   | "directory"
   | "scores_weather"
+  | "affiliate"
   | "ads"
   | "settings";
 
@@ -340,6 +343,7 @@ export interface AdminDashboardState {
   businesses: BusinessItem[];
   merchantRequests: MerchantEditRequest[];
   scoresWeather: ScoresAndWeatherConfig;
+  affiliate: AffiliateStoreConfig;
   ads: AdsManagementConfig;
   system: AppearanceAndSystemConfig;
 }

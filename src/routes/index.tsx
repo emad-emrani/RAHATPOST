@@ -1,3 +1,5 @@
+import { AffiliateHomeSection } from "@/components/AffiliateHomeSection";
+import { parseAffiliateQuickLinkFlag } from "@/lib/affiliate/types";
 import { isNativeApp as isCapNativeApp } from "@/services/admobService";
 import { LocalBannerSlot } from "@/components/ArticleAdsSlot";
 import { BetweenSectionAdMobSlot } from "@/components/BetweenSectionAdMobSlot";
@@ -541,7 +543,7 @@ function Home() {
     <DirectoryHomeCompactWidget title={dirHub.title} places={places} />
   ) : null;
 
-  type ExtendedHomeSectionId = HomeSectionId | "matches" | `csec~${string}`;
+  type ExtendedHomeSectionId = HomeSectionId | "matches" | "deals" | `csec~${string}`;
   const customSectionBlocks: Record<string, ReactNode> = {};
   for (const cs of visibleCustomSections) {
     const blockEl = (
@@ -557,6 +559,7 @@ function Home() {
 
   const blocks: Record<string, ReactNode> = {
     ...customSectionBlocks,
+    deals: <AffiliateHomeSection />,
     weather: !showSec("weather") ? null : <HomeTodayChips weather={weather} serverNow={news.now} />,
     slider: (
       <div className="home-slider-sized" style={{ ["--slider-custom-h" as string]: sliderCfg.heightPx }}>
@@ -842,11 +845,19 @@ function Home() {
       }
     }
 
+    const affHomeFlag = parseAffiliateQuickLinkFlag(settings.quickLinks);
+    if (affHomeFlag.enabled && affHomeFlag.showOnHome && !combined.includes("deals")) {
+      const dirIdx = combined.indexOf("directory");
+      if (dirIdx !== -1) combined.splice(dirIdx + 1, 0, "deals");
+      else combined.push("deals");
+    }
+
     const seenFinal = new Set<string>();
     let uniqueWorking: ExtendedHomeSectionId[] = [];
     for (const item of combined) {
       if (!item || seenFinal.has(item)) continue;
-      if (!item.startsWith("csec~") && homeVisMap.get(item) === false) continue;
+      if (item === "deals" && (!affHomeFlag.enabled || !affHomeFlag.showOnHome)) continue;
+      if (!item.startsWith("csec~") && item !== "deals" && homeVisMap.get(item) === false) continue;
       if (hiddenByHord.has(item)) continue;
       seenFinal.add(item);
       uniqueWorking.push(item);

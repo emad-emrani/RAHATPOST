@@ -8,6 +8,7 @@ import {
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
 import { AdsModule } from "@/components/admin/AdsModule";
+import { AffiliateModule } from "@/components/admin/AffiliateModule";
 import { ArticlesModule } from "@/components/admin/ArticlesModule";
 import { BuilderModule } from "@/components/admin/BuilderModule";
 import { BusesModule } from "@/components/admin/BusesModule";
@@ -557,6 +558,68 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                         ),
                       );
                     }}
+                  />
+                ) : null}
+
+                {activeTab === "affiliate" ? (
+                  <AffiliateModule
+                    store={state.affiliate}
+                    initialSearch={searchHint}
+                    onChange={(nextAff) => {
+                      updateDashboard((prev) =>
+                        appendAudit(
+                          {
+                            ...prev,
+                            affiliate: nextAff,
+                            homeSections: prev.homeSections.map((sec) =>
+                              sec.siteSectionKey === "deals"
+                                ? {
+                                    ...sec,
+                                    title: nextAff.settings.sectionTitle,
+                                    visible:
+                                      nextAff.settings.enabled && nextAff.settings.showOnHome,
+                                  }
+                                : sec,
+                            ),
+                          },
+                          "التسويق بالعمولة",
+                          "تحديث منتجات وإعدادات عروض شي إن وعلي إكسبريس",
+                        ),
+                      );
+                    }}
+                    onInstantToggleMaster={async (nextEnabled, nextAff) => {
+                      const nextState = appendAudit(
+                        {
+                          ...state,
+                          affiliate: nextAff,
+                          homeSections: state.homeSections.map((sec) =>
+                            sec.siteSectionKey === "deals"
+                              ? {
+                                  ...sec,
+                                  title: nextAff.settings.sectionTitle,
+                                  visible: nextEnabled && nextAff.settings.showOnHome,
+                                }
+                              : sec,
+                          ),
+                        },
+                        "التسويق بالعمولة",
+                        nextEnabled
+                          ? "تشغيل وإظهار قسم عروض شي إن وعلي إكسبريس للزوار"
+                          : "إخفاء قسم عروض شي إن وعلي إكسبريس عن الزوار",
+                      );
+                      setState(nextState);
+                      await handleSaveAll(nextState);
+                      pushToast(
+                        nextEnabled
+                          ? "تم تشغيل القسم وإظهاره في الموقع والتطبيق فوراً"
+                          : "تم إخفاء القسم عن الزوار بنجاح",
+                        nextEnabled
+                          ? "يمكن للزوار الآن تصفح العروض والشراء عبر روابط عمولتك"
+                          : "يبقى القسم متاحاً لك في لوحة التحكم والمعاينة الخاصة",
+                        "success",
+                      );
+                    }}
+                    onNotify={(title, desc, type) => pushToast(title, desc, type ?? "success")}
                   />
                 ) : null}
 

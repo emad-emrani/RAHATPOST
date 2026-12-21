@@ -1,3 +1,5 @@
+import { adminGetAffiliateStore, adminSaveAffiliateStore } from "@/lib/affiliate/api";
+import { DEFAULT_AFFILIATE_STORE, sanitizeAffiliateStore } from "@/lib/affiliate/types";
 import { normalizeAdMobUnitId } from "@/services/admobService";
 import type { LocalBannerAd } from "@/components/admin/types";
 import { EXACT_HOMEPAGE_SECTIONS, INITIAL_ADMIN_DATA } from "@/data/mockData";
@@ -165,6 +167,7 @@ export async function loadAdminDashboardState(): Promise<{
         base = {
           ...base,
           ...parsed,
+          affiliate: sanitizeAffiliateStore(parsed.affiliate ?? base.affiliate),
           ads: {
             ...base.ads,
             ...(parsed.ads ?? {}),
@@ -179,7 +182,7 @@ export async function loadAdminDashboardState(): Promise<{
   }
 
   try {
-    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes, rssSecsRes] = await Promise.allSettled([
+    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes, rssSecsRes, affStoreRes] = await Promise.allSettled([
       callAdminServerRpc<{ ok?: boolean; state?: Partial<AdminDashboardState>; adsTxt?: string }>(
         "admin-dashboard-load",
         {},
@@ -189,6 +192,7 @@ export async function loadAdminDashboardState(): Promise<{
       adminList(),
       adminGetMatchesSettings(),
       adminListSections(),
+      adminGetAffiliateStore(),
     ]);
 
     let connectedToServer = false;
@@ -484,6 +488,23 @@ export async function loadAdminDashboardState(): Promise<{
       base.scoresWeather.matches.defaultLeague = ms.defaultLeague;
     }
 
+    // Authoritative Affiliate Store merge from PostgreSQL (`affiliate_deals_v1` + live click counters)
+    if (affStoreRes.status === "fulfilled" && affStoreRes.value?.authed && affStoreRes.value.store) {
+      connectedToServer = true;
+      base.affiliate = sanitizeAffiliateStore(affStoreRes.value.store);
+    } else {
+      base.affiliate = sanitizeAffiliateStore(base.affiliate ?? DEFAULT_AFFILIATE_STORE);
+    }
+    base.homeSections = base.homeSections.map((sec) =>
+      sec.siteSectionKey === "deals"
+        ? {
+            ...sec,
+            title: base.affiliate.settings.sectionTitle,
+            visible: base.affiliate.settings.enabled && base.affiliate.settings.showOnHome,
+          }
+        : sec,
+    );
+
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(base));
@@ -726,6 +747,23 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
             "الدليل",
             "حراج",
           ]);
+          // Sync Affiliate Marketing visibility gate (`affcfg` — defaults to on:0 hidden!)
+          const affSettings = sanitizeAffiliateStore(state.affiliate ?? DEFAULT_AFFILIATE_STORE).settings;
+          const cleanNavLbl = (affSettings.navLabel || "عروض وتسوق").replace(/\|/g, " ").slice(0, 28);
+          const affEntry = {
+            id: "affcfg",
+            title: (affSettings.sectionTitle || "عروض وتسوق — شي إن وعلي إكسبريس").slice(0, 140),
+            subtitle: `on:${affSettings.enabled ? "1" : "0"}|nav:${affSettings.showInNavbar ? "1" : "0"}|home:${affSettings.showOnHome ? "1" : "0"}|nlbl:${cleanNavLbl}`,
+            url: "/__aff",
+            emoji: "",
+          };
+          const affIdx = ql.findIndex((q) => q.id === "affcfg");
+          if (affIdx !== -1) {
+            ql[affIdx] = affEntry;
+          } else {
+            ql = [...ql, affEntry];
+          }
+
           ql = ql.filter((q) => !(q.id.startsWith("sec") && builtinAr.has(q.title.trim())));
           return ql;
         })(),
@@ -778,7 +816,8 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
       });
     })();
 
-    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise, customRssVisPromise]);
+    const affSavePromise = adminSaveAffiliateStore({ data: { store: state.affiliate } });
+    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise, customRssVisPromise, affSavePromise]);
     const serverOk = rpcRes.status === "fulfilled" && Boolean(rpcRes.value?.ok);
 
     return {

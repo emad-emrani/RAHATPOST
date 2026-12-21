@@ -1,5 +1,6 @@
+import { parseAffiliateQuickLinkFlag } from "@/lib/affiliate/types";
 import { Link } from "@tanstack/react-router";
-import { Bus, ChevronLeft, Globe, ShoppingCart, House, MapPin, Megaphone, Newspaper, Plus, Siren, Sparkles, Store } from "lucide-react";
+import { Bus, ChevronLeft, Globe, ShoppingBag, ShoppingCart, House, MapPin, Megaphone, Newspaper, Plus, Siren, Sparkles, Store } from "lucide-react";
 import type { ReactNode } from "react";
 import logoUrl from "@/assets/logo.jpg";
 import { UserMenu } from "@/components/user-menu";
@@ -22,6 +23,7 @@ const NAV = [
   { to: "/social", label: "تواصل", icon: Globe, exact: true },
   { to: "/today", label: "اليوم", icon: Siren, exact: true },
   { to: "/store", label: "المتجر", icon: Store, exact: false },
+  { to: "/deals", label: "عروض وتسوق", icon: ShoppingBag, exact: false },
 ] as const;
 
 export function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
@@ -29,11 +31,18 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
   const nativeShell = useNativeShell();
   const showHomeStore = isHomeStoreVisible(st.quickLinks);
   const t = st.texts;
-  const nav = st.nav
+  const affNav = parseAffiliateQuickLinkFlag(st.quickLinks);
+  const baseNav = st.nav
     .filter((n) => n.visible)
     .map((n) => NAV.find((x) => x.to === n.id))
     .filter((x): x is (typeof NAV)[number] => Boolean(x))
-    .filter((x) => !((nativeShell || !showHomeStore) && isDigitalStoreHref(x.to)));
+    .filter((x) => !((nativeShell || !showHomeStore) && isDigitalStoreHref(x.to)))
+    .filter((x) => x.to !== "/deals");
+  const dealsNavItem = NAV.find((x) => x.to === "/deals");
+  const nav: (typeof NAV)[number][] =
+    affNav.enabled && affNav.showInNavbar && dealsNavItem
+      ? [...baseNav, dealsNavItem]
+      : baseNav;
 
   // Keep mobile bottom bar comfortable with the 5 most essential destinations
   const mobilePriority = ["/", "/news", "/social", "/today", "/buses", "/directory", "/haraj"];
@@ -81,7 +90,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
                 }}
               >
                 <Icon className="size-4" aria-hidden />
-                {item.to === "/haraj" ? trv(t.harajNav) : trv(item.label)}
+                {item.to === "/haraj" ? trv(t.harajNav) : item.to === "/deals" ? trv(affNav.navLabel) : trv(item.label)}
               </Link>
             );
           })}
@@ -115,7 +124,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
                   className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/70 px-3 py-1.5 text-xs font-extrabold text-ink transition hover:border-primary hover:bg-primary-soft"
                 >
                   <Icon className="size-3.5 text-primary-ink" aria-hidden />
-                  <span>{item.to === "/haraj" ? trv(t.harajNav) : trv(item.label)}</span>
+                  <span>{item.to === "/haraj" ? trv(t.harajNav) : item.to === "/deals" ? trv(affNav.navLabel) : trv(item.label)}</span>
                 </Link>
               );
             })}
@@ -200,7 +209,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
                 <span className="tab-icon">
                   <Icon className="size-5" aria-hidden />
                 </span>
-                {item.to === "/haraj" ? trv(t.harajNav) : trv(item.label)}
+                {item.to === "/haraj" ? trv(t.harajNav) : item.to === "/deals" ? trv(affNav.navLabel) : trv(item.label)}
               </Link>
             );
           })}
@@ -231,6 +240,7 @@ export function SectionTitle({
     | "/buses"
     | "/directory"
     | "/store"
+    | "/deals"
     | "/haraj"
     | "/directory/guide/$guide";
   params?: { guide: string };
