@@ -8,6 +8,7 @@ import {
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
 import { AdsModule } from "@/components/admin/AdsModule";
+import { SocialPostsModule } from "@/components/admin/SocialPostsModule";
 import { AffiliateModule } from "@/components/admin/AffiliateModule";
 import { ArticlesModule } from "@/components/admin/ArticlesModule";
 import { BuilderModule } from "@/components/admin/BuilderModule";
@@ -616,6 +617,67 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                         nextEnabled
                           ? "يمكن للزوار الآن تصفح العروض والشراء عبر روابط عمولتك"
                           : "يبقى القسم متاحاً لك في لوحة التحكم والمعاينة الخاصة",
+                        "success",
+                      );
+                    }}
+                    onNotify={(title, desc, type) => pushToast(title, desc, type ?? "success")}
+                  />
+                ) : null}
+
+                {activeTab === "social_posts" ? (
+                  <SocialPostsModule
+                    store={state.socialPosts}
+                    onChange={(nextSocial) => {
+                      updateDashboard((prev) =>
+                        appendAudit(
+                          {
+                            ...prev,
+                            socialPosts: nextSocial,
+                            homeSections: prev.homeSections.map((sec) =>
+                              sec.siteSectionKey === "fbxposts"
+                                ? {
+                                    ...sec,
+                                    title: nextSocial.settings.sectionTitle,
+                                    visible:
+                                      nextSocial.settings.enabled && nextSocial.settings.showOnHome,
+                                  }
+                                : sec,
+                            ),
+                          },
+                          "منشورات فيسبوك و X",
+                          "تحديث الحسابات المرتبطة وإعدادات سلايدر المنشورات المربع",
+                        ),
+                      );
+                    }}
+                    onInstantToggleMaster={async (nextEnabled, nextSocial) => {
+                      const nextState = appendAudit(
+                        {
+                          ...state,
+                          socialPosts: nextSocial,
+                          homeSections: state.homeSections.map((sec) =>
+                            sec.siteSectionKey === "fbxposts"
+                              ? {
+                                  ...sec,
+                                  title: nextSocial.settings.sectionTitle,
+                                  visible: nextEnabled && nextSocial.settings.showOnHome,
+                                }
+                              : sec,
+                          ),
+                        },
+                        "منشورات فيسبوك و X",
+                        nextEnabled
+                          ? "تشغيل وإظهار سلايدر منشورات فيسبوك و X في الصفحة الرئيسية"
+                          : "إخفاء سلايدر منشورات فيسبوك و X عن الزوار",
+                      );
+                      setState(nextState);
+                      await handleSaveAll(nextState);
+                      pushToast(
+                        nextEnabled
+                          ? "تم تشغيل سلايدر منشورات فيسبوك و X في الموقع فوراً"
+                          : "تم إخفاء السلايدر عن الزوار بنجاح",
+                        nextEnabled
+                          ? "يظهر السلايدر المربع الآن في الصفحة الرئيسية ويتحدث تلقائياً"
+                          : "يبقى السلايدر متاحاً لك في لوحة التحكم والمعاينة الخاصة",
                         "success",
                       );
                     }}

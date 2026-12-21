@@ -1,3 +1,4 @@
+import type { SocialFeedStoreConfig } from "@/lib/social-feed/types";
 import type { AffiliateStoreConfig } from "@/lib/affiliate/types";
 
 /**
@@ -13,6 +14,7 @@ export type AdminTabId =
   | "directory"
   | "scores_weather"
   | "affiliate"
+  | "social_posts"
   | "ads"
   | "settings";
 
@@ -344,6 +346,7 @@ export interface AdminDashboardState {
   merchantRequests: MerchantEditRequest[];
   scoresWeather: ScoresAndWeatherConfig;
   affiliate: AffiliateStoreConfig;
+  socialPosts: SocialFeedStoreConfig;
   ads: AdsManagementConfig;
   system: AppearanceAndSystemConfig;
 }

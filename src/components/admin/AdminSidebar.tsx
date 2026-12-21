@@ -9,6 +9,7 @@ import {
   PanelRightOpen,
   Rss,
   Settings,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Store,
@@ -83,6 +84,13 @@ export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
       label: "عروض شي إن وعلي إكسبريس",
       shortLabel: "العروض",
       icon: <ShoppingBag className="size-5 shrink-0" />,
+      allowedRoles: ["super_admin", "editor"],
+    },
+    {
+      id: "social_posts",
+      label: "منشورات فيسبوك و X",
+      shortLabel: "المنشورات",
+      icon: <Share2 className="size-5 shrink-0" />,
       allowedRoles: ["super_admin", "editor"],
     },
     {

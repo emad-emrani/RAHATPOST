@@ -1,3 +1,5 @@
+import { SocialPostsHomeSlider } from "@/components/SocialPostsHomeSlider";
+import { parseSocialQuickLinkFlag } from "@/lib/social-feed/types";
 import { AffiliateHomeSection } from "@/components/AffiliateHomeSection";
 import { parseAffiliateQuickLinkFlag } from "@/lib/affiliate/types";
 import { isNativeApp as isCapNativeApp } from "@/services/admobService";
@@ -543,7 +545,7 @@ function Home() {
     <DirectoryHomeCompactWidget title={dirHub.title} places={places} />
   ) : null;
 
-  type ExtendedHomeSectionId = HomeSectionId | "matches" | "deals" | `csec~${string}`;
+  type ExtendedHomeSectionId = HomeSectionId | "matches" | "deals" | `csec~${string}` | "fbxposts";
   const customSectionBlocks: Record<string, ReactNode> = {};
   for (const cs of visibleCustomSections) {
     const blockEl = (
@@ -559,6 +561,7 @@ function Home() {
 
   const blocks: Record<string, ReactNode> = {
     ...customSectionBlocks,
+    fbxposts: <SocialPostsHomeSlider />,
     deals: <AffiliateHomeSection />,
     weather: !showSec("weather") ? null : <HomeTodayChips weather={weather} serverNow={news.now} />,
     slider: (
@@ -852,12 +855,21 @@ function Home() {
       else combined.push("deals");
     }
 
+    const fbxHomeFlag = parseSocialQuickLinkFlag(settings.quickLinks);
+    const fbxUrlPreview = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("socialPreview") === "1";
+    if (((fbxHomeFlag.enabled && fbxHomeFlag.showOnHome) || fbxUrlPreview) && !combined.includes("fbxposts")) {
+      const newsIdx = combined.indexOf("news");
+      if (newsIdx !== -1) combined.splice(newsIdx + 1, 0, "fbxposts");
+      else combined.push("fbxposts");
+    }
+
     const seenFinal = new Set<string>();
     let uniqueWorking: ExtendedHomeSectionId[] = [];
     for (const item of combined) {
       if (!item || seenFinal.has(item)) continue;
       if (item === "deals" && (!affHomeFlag.enabled || !affHomeFlag.showOnHome)) continue;
-      if (!item.startsWith("csec~") && item !== "deals" && homeVisMap.get(item) === false) continue;
+      if (item === "fbxposts" && !fbxUrlPreview && (!fbxHomeFlag.enabled || !fbxHomeFlag.showOnHome)) continue;
+      if (!item.startsWith("csec~") && item !== "deals" && item !== "fbxposts" && homeVisMap.get(item) === false) continue;
       if (hiddenByHord.has(item)) continue;
       seenFinal.add(item);
       uniqueWorking.push(item);

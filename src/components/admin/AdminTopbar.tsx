@@ -97,8 +97,19 @@ export function AdminTopbar({
       }
     }
 
+    for (const sp of state.socialPosts?.profiles ?? []) {
+      if (sp.displayName.toLowerCase().includes(q) || sp.handle.toLowerCase().includes(q)) {
+        hits.push({
+          id: `soc-${sp.id}`,
+          title: `${sp.displayName} (${sp.handle})`,
+          categoryLabel: `منشورات ${sp.platform === "x" ? "X" : "فيسبوك"}`,
+          targetTab: "social_posts",
+        });
+      }
+    }
+
     return hits.slice(0, 7);
-  }, [query, state.articles, state.buses.lines, state.businesses, state.affiliate?.products]);
+  }, [query, state.articles, state.buses.lines, state.businesses, state.affiliate?.products, state.socialPosts?.profiles]);
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6">

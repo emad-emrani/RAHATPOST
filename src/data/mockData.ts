@@ -1,3 +1,4 @@
+import { DEFAULT_SOCIAL_FEED_STORE } from "@/lib/social-feed/types";
 import { DEFAULT_AFFILIATE_STORE } from "@/lib/affiliate/types";
 import { busLines as realRahatBusLines } from "@/data/buses";
 import type { AdminDashboardState, ArticleCategory, BusLine } from "@/components/admin/types";
@@ -232,6 +233,16 @@ export const EXACT_HOMEPAGE_SECTIONS = [
     visible: false,
     order: 18,
     badgeText: "Affiliate",
+  },
+  {
+    id: "sec-fbxposts",
+    siteSectionKey: "fbxposts",
+    title: "منشورات فيسبوك و X (سلايدر مربع)",
+    description: "بطاقة مربعة في الرئيسية تقلّب تلقائياً بين أحدث منشورات حسابات فيسبوك و X المرتبطة (مخفي حتى التشغيل)",
+    iconName: "Share2",
+    visible: false,
+    order: 19,
+    badgeText: "سلايدر مربع",
   },
   {
     id: "sec-install",
@@ -563,6 +574,7 @@ export const INITIAL_ADMIN_DATA: AdminDashboardState = {
     },
   },
   affiliate: structuredClone(DEFAULT_AFFILIATE_STORE),
+  socialPosts: structuredClone(DEFAULT_SOCIAL_FEED_STORE),
   ads: {
     localBanners: [
       {

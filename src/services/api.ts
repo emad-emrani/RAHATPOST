@@ -1,3 +1,5 @@
+import { adminGetSocialFeed, adminSaveSocialFeed } from "@/lib/social-feed/api";
+import { DEFAULT_SOCIAL_FEED_STORE, sanitizeSocialFeedStore } from "@/lib/social-feed/types";
 import { adminGetAffiliateStore, adminSaveAffiliateStore } from "@/lib/affiliate/api";
 import { DEFAULT_AFFILIATE_STORE, sanitizeAffiliateStore } from "@/lib/affiliate/types";
 import { normalizeAdMobUnitId } from "@/services/admobService";
@@ -168,6 +170,7 @@ export async function loadAdminDashboardState(): Promise<{
           ...base,
           ...parsed,
           affiliate: sanitizeAffiliateStore(parsed.affiliate ?? base.affiliate),
+          socialPosts: sanitizeSocialFeedStore(parsed.socialPosts ?? base.socialPosts),
           ads: {
             ...base.ads,
             ...(parsed.ads ?? {}),
@@ -182,7 +185,7 @@ export async function loadAdminDashboardState(): Promise<{
   }
 
   try {
-    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes, rssSecsRes, affStoreRes] = await Promise.allSettled([
+    const [rpcSnap, siteRes, staffRes, dirRes, matchesRes, rssSecsRes, affStoreRes, socialFeedRes] = await Promise.allSettled([
       callAdminServerRpc<{ ok?: boolean; state?: Partial<AdminDashboardState>; adsTxt?: string }>(
         "admin-dashboard-load",
         {},
@@ -193,6 +196,7 @@ export async function loadAdminDashboardState(): Promise<{
       adminGetMatchesSettings(),
       adminListSections(),
       adminGetAffiliateStore(),
+      adminGetSocialFeed(),
     ]);
 
     let connectedToServer = false;
@@ -488,6 +492,23 @@ export async function loadAdminDashboardState(): Promise<{
       base.scoresWeather.matches.defaultLeague = ms.defaultLeague;
     }
 
+    // Authoritative Facebook & X Square Slider merge from PostgreSQL (`social_posts_feed_v1`)
+    if (socialFeedRes.status === "fulfilled" && socialFeedRes.value?.authed && socialFeedRes.value.store) {
+      connectedToServer = true;
+      base.socialPosts = sanitizeSocialFeedStore(socialFeedRes.value.store);
+    } else {
+      base.socialPosts = sanitizeSocialFeedStore(base.socialPosts ?? DEFAULT_SOCIAL_FEED_STORE);
+    }
+    base.homeSections = base.homeSections.map((sec) =>
+      sec.siteSectionKey === "fbxposts"
+        ? {
+            ...sec,
+            title: base.socialPosts.settings.sectionTitle,
+            visible: base.socialPosts.settings.enabled && base.socialPosts.settings.showOnHome,
+          }
+        : sec,
+    );
+
     // Authoritative Affiliate Store merge from PostgreSQL (`affiliate_deals_v1` + live click counters)
     if (affStoreRes.status === "fulfilled" && affStoreRes.value?.authed && affStoreRes.value.store) {
       connectedToServer = true;
@@ -764,6 +785,22 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
             ql = [...ql, affEntry];
           }
 
+          // Sync Facebook & X Square Slider visibility gate (`fbxpostscfg` — defaults to on:0 hidden!)
+          const fbxSettings = sanitizeSocialFeedStore(state.socialPosts ?? DEFAULT_SOCIAL_FEED_STORE).settings;
+          const fbxEntry = {
+            id: "fbxpostscfg",
+            title: (fbxSettings.sectionTitle || "آخر المنشورات").slice(0, 140),
+            subtitle: `on:${fbxSettings.enabled ? "1" : "0"}|home:${fbxSettings.showOnHome ? "1" : "0"}|auto:${fbxSettings.autoSlideEnabled ? "1" : "0"}|sec:${fbxSettings.slideIntervalSec || 6}`,
+            url: "/__fbx",
+            emoji: "",
+          };
+          const fbxIdx = ql.findIndex((q) => q.id === "fbxpostscfg");
+          if (fbxIdx !== -1) {
+            ql[fbxIdx] = fbxEntry;
+          } else {
+            ql = [...ql, fbxEntry];
+          }
+
           ql = ql.filter((q) => !(q.id.startsWith("sec") && builtinAr.has(q.title.trim())));
           return ql;
         })(),
@@ -817,7 +854,8 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
     })();
 
     const affSavePromise = adminSaveAffiliateStore({ data: { store: state.affiliate } });
-    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise, customRssVisPromise, affSavePromise]);
+    const socialSavePromise = adminSaveSocialFeed({ data: { store: state.socialPosts } });
+    const [rpcRes] = await Promise.allSettled([rpcPromise, siteSyncPromise, matchesSyncPromise, customRssVisPromise, affSavePromise, socialSavePromise]);
     const serverOk = rpcRes.status === "fulfilled" && Boolean(rpcRes.value?.ok);
 
     return {
