@@ -1,0 +1,213 @@
+name: Upgrade App Pull-To-Refresh, Swipe-Right-To-Home & Native Touch Physics
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upgrade-app-touch-physics-gestures.yml'
+
+concurrency:
+  group: upgrade-app-touch-physics-gestures
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade-touch-physics:
+    if: "!contains(github.event.head_commit.message, '[skip-touch-physics]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Elastic Pull-To-Refresh, Swipe-Right-To-Home & Native Touch Physics
+        run: |
+          mkdir -p src/components
+          cat << 'TOUCH_TAR_EOF' > .touch-physics.tar.gz.b64
+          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
+          TOUCH_TAR_EOF
+          tr -d ' \r\n' < .touch-physics.tar.gz.b64 | base64 -d > .touch-physics.tar.gz
+          tar -xzf .touch-physics.tar.gz
+          rm -f .touch-physics.tar.gz.b64 .touch-physics.tar.gz
+
+          cat << 'TOUCH_PATCH_EOF' > .patch-touch-physics.cjs.gz.b64
+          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
+          TOUCH_PATCH_EOF
+          tr -d ' \r\n' < .patch-touch-physics.cjs.gz.b64 | base64 -d | gunzip > .patch-touch-physics.cjs
+          node .patch-touch-physics.cjs
+          rm -f .patch-touch-physics.cjs.gz.b64 .patch-touch-physics.cjs
+
+      - name: Install Dependencies, Build & Strict Typecheck Verification
+        run: |
+          npm ci || npm install --legacy-peer-deps
+          npm run build
+          npm run typecheck
+
+      - name: Commit & Push App Touch Physics & Gestures
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .touch-physics.tar.gz.b64 .touch-physics.tar.gz .patch-touch-physics.cjs.gz.b64 .patch-touch-physics.cjs
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(mobile): add pull-to-refresh, swipe-right-to-home, and native touch spring physics [skip-touch-physics]"
+          git push origin HEAD:main
