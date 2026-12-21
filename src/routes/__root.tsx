@@ -1,3 +1,4 @@
+import { AppTouchPhysicsBridge } from "@/components/AppTouchPhysicsBridge";
 import { normalizeAdMobUnitId, syncMobileAdsRuntime } from "@/services/admobService";
 import {
   createRootRoute,
@@ -654,6 +655,7 @@ function RootComponent() {
             pathname={pathname}
           />
           <AuthProvider>
+            <AppTouchPhysicsBridge />
             <Outlet />
             <GlobalCustomBottomBar />
           </AuthProvider>

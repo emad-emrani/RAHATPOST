@@ -1264,3 +1264,107 @@ html[data-admob-pos="top"] header.sticky.top-0 {
   top: var(--rp-admob-top-offset, 0px) !important;
 }
 /* END_ADMOB_BOTTOM_BAR_OFFSET */
+
+/* BEGIN_APP_TOUCH_PHYSICS */
+:root {
+  --rp-ptr-y: 0px;
+  --rp-swipe-x: 0px;
+  --rp-spring-rebound: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rp-spring-press: cubic-bezier(0.2, 0, 0, 1);
+  --rp-spring-snap: cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+/* Prevent browser native grey pull-to-refresh clash on touch devices so custom spring PTR runs smoothly */
+html.rp-touch-physics,
+html.rp-touch-physics body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Fast 0ms touch response (eliminates 300ms double-tap delay & accidental nav text highlight) */
+a, button, [role='button'], .btn, .press, .pill, .chip, summary, #rp-global-bottom-bar, nav.custom-botbar {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#rp-global-bottom-bar, nav.custom-botbar, .btn, .pill, .chip {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Elastic Pull-to-Refresh & Swipe-Right-to-Home live displacement on <main> */
+html.rp-gesture-active main,
+html.rp-gesture-snapping main {
+  transform: translate3d(var(--rp-swipe-x, 0px), var(--rp-ptr-y, 0px), 0);
+  will-change: transform;
+}
+html.rp-gesture-snapping main,
+html.rp-gesture-snapping .rp-ptr-capsule,
+html.rp-gesture-snapping .rp-swipe-capsule {
+  transition: transform 350ms var(--rp-spring-snap), opacity 240ms ease;
+}
+
+/* Tactile Spring Physics: instant 70ms compression on finger-down, elastic 340ms spring rebound on release */
+html.rp-touch-physics .btn,
+html.rp-touch-physics .press,
+html.rp-touch-physics .stamp.press,
+html.rp-touch-physics .pill,
+html.rp-touch-physics #rp-global-bottom-bar a,
+html.rp-touch-physics nav.custom-botbar a,
+html.rp-touch-physics header a,
+html.rp-touch-physics header button {
+  position: relative;
+  transition:
+    transform 340ms var(--rp-spring-rebound),
+    box-shadow 240ms ease,
+    background-color 160ms ease;
+}
+
+html.rp-touch-physics [data-rp-pressed='1'] {
+  transform: scale3d(0.958, 0.958, 1) !important;
+  transition: transform 68ms var(--rp-spring-press) !important;
+}
+
+/* Subtle warm golden fingertip contact glow on interactive cards & buttons */
+html.rp-touch-physics .stamp.press[data-rp-pressed='1']::after,
+html.rp-touch-physics .press[data-rp-pressed='1']::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle 125px at var(--rp-tx, 50%) var(--rp-ty, 50%),
+    rgba(242, 201, 76, 0.18),
+    transparent 74%
+  );
+}
+
+/* Bottom Bar Tab Icon Spring Pop Animation on Tap */
+@keyframes rp-tab-icon-pop {
+  0% { transform: scale3d(0.88, 0.88, 1); }
+  50% { transform: scale3d(1.18, 1.18, 1) translateY(-1.5px); }
+  80% { transform: scale3d(0.97, 0.97, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+html.rp-touch-physics [data-rp-tab-pop='1'] svg {
+  animation: rp-tab-icon-pop 360ms var(--rp-spring-rebound);
+}
+
+/* Route Navigation Micro-Spring Entrance */
+@keyframes rp-route-spring-in {
+  0% { opacity: 0.92; transform: translate3d(0, 6px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+html.rp-touch-physics main.rp-route-spring-enter {
+  animation: rp-route-spring-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.rp-touch-physics [data-rp-pressed='1'],
+  html.rp-touch-physics main.rp-route-spring-enter,
+  html.rp-touch-physics [data-rp-tab-pop='1'] svg {
+    transform: none !important;
+    animation: none !important;
+  }
+}
+/* END_APP_TOUCH_PHYSICS */
