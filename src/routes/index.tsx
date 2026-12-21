@@ -7,7 +7,7 @@ import { LocalBannerSlot } from "@/components/ArticleAdsSlot";
 import { BetweenSectionAdMobSlot } from "@/components/BetweenSectionAdMobSlot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DirectoryHomeCompactWidget } from "@/components/DirectoryProCard";
-import { LiveMatchProCard } from "@/components/LiveMatchProCard";
+import { LiveMatchProCard, formatKickoffCountdownAr, translateClubNameAr } from "@/components/LiveMatchProCard";
 import { Bus, ChevronDown, ChevronLeft, ChevronRight, Cpu, Globe, House, MapPin, Megaphone, Newspaper, Plus, RefreshCw, Search, Siren, Sparkles, Store, Trophy, Tv, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSiteSettings } from "@/lib/site-settings/context";
@@ -1602,7 +1602,7 @@ function resolveMatchDetails(m: RichMatchItem, meta?: CustomMatchMetaPayload): L
   return base;
 }
 
-function MatchRowCard({ m, showLeagueBadge }: { m: RichMatchItem; showLeagueBadge?: boolean }) {
+function MatchRowCard({ m, showLeagueBadge, variant = "card" }: { m: RichMatchItem; showLeagueBadge?: boolean; variant?: "stadium" | "card" }) {
   const isLive = m.status === "in";
   const isDone = m.status === "post";
   const { streamUrl, channel, cleanNote, meta } = extractMatchStream(m);
@@ -1660,6 +1660,7 @@ function MatchRowCard({ m, showLeagueBadge }: { m: RichMatchItem; showLeagueBadg
   return (
     <LiveMatchProCard
       m={m}
+      variant={variant}
       showLeagueBadge={showLeagueBadge}
       details={details}
       formattedLiveClock={formattedLiveClock}
@@ -2646,14 +2647,14 @@ async function enrichBoardClientSide(board: MatchesBoardData): Promise<MatchesBo
 export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | null }) {
   const [board, setBoard] = useState<MatchesBoardData | null>(initial);
   const [refreshing, setRefreshing] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [featuredIdx, setFeaturedIdx] = useState(0);
+  const [showAllRows, setShowAllRows] = useState(false);
+  const [featuredMatchId, setFeaturedMatchId] = useState<string | null>(null);
 
   const initialLeague = useMemo(() => {
     if (!board) return "all";
     if (board.defaultLeague === "all") return "all";
     if (board.leagues.some((l) => l.id === board.defaultLeague)) return board.defaultLeague;
-    return board.leagues[0]?.id ?? "all";
+    return "all";
   }, [board]);
 
   const [selectedLeague, setSelectedLeague] = useState<string>(initialLeague);
@@ -2667,9 +2668,7 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
       if (prev === "all" || board.leagues.some((l) => l.id === prev)) return prev;
       return board.defaultLeague === "all"
         ? "all"
-        : (board.leagues.find((l) => l.id === board.defaultLeague)?.id ??
-            board.leagues[0]?.id ??
-            "all");
+        : (board.leagues.find((l) => l.id === board.defaultLeague)?.id ?? "all");
     });
   }, [board]);
 
@@ -2699,9 +2698,16 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
     };
     void sync();
     const id = setInterval(() => void sync(), 25_000);
+    const onPullRefresh = () => void sync();
+    if (typeof window !== "undefined") {
+      window.addEventListener("rp:pull-refresh", onPullRefresh);
+    }
     return () => {
       active = false;
       clearInterval(id);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("rp:pull-refresh", onPullRefresh);
+      }
     };
   }, [initial]);
 
@@ -2716,33 +2722,38 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
         ? allMatches
         : allMatches.filter((m) => m.leagueId === selectedLeague);
     const list = filtered.length > 0 ? filtered : allMatches;
-    // Prioritize live ("in") matches first, then today matches
     return [...list].sort((a, b) => {
+      // 1. Live matches first
       if (a.status === "in" && b.status !== "in") return -1;
       if (b.status === "in" && a.status !== "in") return 1;
+      // 2. Today upcoming matches before finished matches
       if (a.dayKey === "today" && b.dayKey !== "today") return -1;
       if (b.dayKey === "today" && a.dayKey !== "today") return 1;
+      if (a.status === "pre" && b.status === "post") return -1;
+      if (b.status === "pre" && a.status === "post") return 1;
       return Date.parse(a.kickoffIso) - Date.parse(b.kickoffIso);
     });
   }, [allMatches, selectedLeague]);
 
-  const filteredMatches = useMemo(() => {
+  const dayFilteredMatches = useMemo(() => {
+    if (!showAllRows) return leagueMatches;
     if (dayTab === "live") return leagueMatches.filter((m) => m.status === "in");
     const byDay = leagueMatches.filter((m) => m.dayKey === dayTab);
-    if (byDay.length > 0) return byDay;
-    return leagueMatches.slice(0, 8);
-  }, [leagueMatches, dayTab]);
+    return byDay.length > 0 ? byDay : leagueMatches;
+  }, [leagueMatches, showAllRows, dayTab]);
 
   if (!board) {
     return (
-      <section className="stamp px-3 py-2.5" aria-label={tr("نتائج المباريات المباشرة")}>
-        <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-          <span className="inline-flex items-center gap-1.5">
-            <Trophy className="size-4 text-primary-ink" />
+      <section className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xs" aria-label={tr("مباريات اليوم")}>
+        <div className="flex items-center justify-between gap-2 text-sm font-black text-[#0F172A]">
+          <span className="inline-flex items-center gap-2">
+            <span className="grid size-8 place-items-center rounded-xl bg-[#FACC15] text-[#0F172A]">
+              <Trophy className="size-4" />
+            </span>
             {tr("مباريات اليوم")}
           </span>
           <Link to="/sports-news" className="see-all text-xs">
-            {tr("الكل")}
+            {tr("كل المباريات")}
             <ChevronLeft className="size-3.5" />
           </Link>
         </div>
@@ -2753,12 +2764,17 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
   if (!board.enabled || !board.showOnHome) return null;
 
   const liveCount = allMatches.filter((m) => m.status === "in").length;
-  const safeFeaturedIdx = leagueMatches.length > 0 ? featuredIdx % leagueMatches.length : 0;
-  const currentFeaturedMatch = leagueMatches[safeFeaturedIdx] ?? leagueMatches[0];
+  const heroMatch =
+    (featuredMatchId ? dayFilteredMatches.find((m) => m.id === featuredMatchId) : undefined) ??
+    dayFilteredMatches[0] ??
+    leagueMatches[0];
+
+  const upcomingRows = dayFilteredMatches.filter((m) => m.id !== heroMatch?.id);
+  const visibleRows = showAllRows ? upcomingRows.slice(0, 14) : upcomingRows.slice(0, 3);
 
   const handleSelectLeague = (id: string) => {
     setSelectedLeague(id);
-    setFeaturedIdx(0);
+    setFeaturedMatchId(null);
     setDayTab(pickBestDayTab(allMatches, id));
   };
 
@@ -2773,16 +2789,21 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
   };
 
   return (
-    <section className="stamp px-3 py-2.5" aria-label={tr("نتائج المباريات المباشرة")}>
-      {/* Compact Header Row: Title + Compact League Dropdown + Expand/Collapse */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-ink">
-            <Trophy className="size-4" />
+    <section
+      className="rounded-[28px] border border-slate-200/90 bg-white p-3.5 shadow-xs sm:p-4"
+      aria-label={tr("مباريات اليوم")}
+    >
+      {/* 1. App Header Row: Title + Live Pulse Badge + Refresh & Full Schedule Link */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#FACC15] text-[#0F172A] shadow-2xs">
+            <Trophy className="size-4.5" />
           </span>
-          <h2 className="text-sm font-extrabold">{tr("مباريات اليوم")}</h2>
+          <h2 className="text-base font-black tracking-tight text-[#0F172A] sm:text-lg">
+            {tr("مباريات اليوم")}
+          </h2>
           {liveCount > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-alert px-2 py-0.5 text-[10px] font-extrabold text-white">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#DC2626] px-2.5 py-0.5 text-[10px] font-black text-white shadow-2xs">
               <span className="size-1.5 animate-ping rounded-full bg-white" />
               {liveCount} {tr("مباشر")}
             </span>
@@ -2790,138 +2811,201 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Compact League Selector Dropdown */}
-          <select
-            aria-label={tr("اختر الدوري أو البطولة")}
-            value={selectedLeague}
-            onChange={(e) => handleSelectLeague(e.target.value)}
-            className="max-w-36 rounded-xl border border-line bg-surface px-2 py-1 text-xs font-extrabold text-ink focus:outline-none"
-          >
-            <option value="all">⚽ {tr("كل الدوريات")}</option>
-            {board.leagues.map((lg) => (
-              <option key={lg.id} value={lg.id}>
-                {lg.badge} {trv(lg.shortAr)}
-              </option>
-            ))}
-          </select>
-
           <button
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="grid size-7 place-items-center rounded-xl border border-line bg-surface text-muted hover:text-ink"
+            className="grid size-8 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-[#FEF9C3] hover:text-[#0F172A]"
             title={tr("تحديث النتائج")}
           >
             <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-2.5 py-1 text-xs font-extrabold text-ink hover:bg-primary-soft"
+          <Link
+            to="/sports-news"
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-[11px] font-extrabold text-[#0F172A] transition hover:bg-[#FACC15]"
           >
-            <span>{expanded ? tr("تصغير") : tr("المزيد")}</span>
-            <ChevronDown className={`size-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
-          </button>
+            <span>{tr("الجدول")}</span>
+            <ChevronLeft className="size-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* Compact Mode (Default): Shows ONLY the ongoing/featured match + small next/prev switcher */}
-      {!expanded ? (
-        <div className="mt-2">
-          {currentFeaturedMatch ? (
-            <div className="space-y-1.5">
-              <MatchRowCard m={currentFeaturedMatch} showLeagueBadge />
-              {leagueMatches.length > 1 ? (
-                <div className="flex items-center justify-between px-1 pt-0.5 text-[11px] font-bold text-muted">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFeaturedIdx((i) => (i - 1 + leagueMatches.length) % leagueMatches.length)
-                      }
-                      className="grid size-6 place-items-center rounded-lg border border-line bg-surface text-ink hover:bg-primary-soft"
-                      aria-label={tr("المباراة السابقة")}
-                    >
-                      <ChevronRight className="size-3.5" />
-                    </button>
-                    <span className="px-1 text-[10px] font-extrabold">
-                      {safeFeaturedIdx + 1} / {leagueMatches.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setFeaturedIdx((i) => (i + 1) % leagueMatches.length)}
-                      className="grid size-6 place-items-center rounded-lg border border-line bg-surface text-ink hover:bg-primary-soft"
-                      aria-label={tr("المباراة التالية")}
-                    >
-                      <ChevronLeft className="size-3.5" />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(true)}
-                    className="font-extrabold text-primary-ink hover:underline"
-                  >
-                    {tr("عرض كل المباريات ({0}) ▾", leagueMatches.length)}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+      {/* 2. Horizontal Swipeable League Filter Pills (Exact Model 1 Top Strip!) */}
+      <div
+        data-no-swipe-home="1"
+        className="scroll-row mt-3 -mx-1 flex items-center gap-1.5 px-1 pb-1"
+      >
+        <button
+          type="button"
+          onClick={() => handleSelectLeague("all")}
+          className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+            selectedLeague === "all"
+              ? "bg-[#0F172A] text-[#FACC15] shadow-xs ring-1 ring-[#FACC15]/40"
+              : "bg-slate-100 text-slate-700 hover:bg-slate-200/75"
+          }`}
+        >
+          {tr("الكل")}
+        </button>
+        {board.leagues.map((lg) => {
+          const active = selectedLeague === lg.id;
+          return (
+            <button
+              key={lg.id}
+              type="button"
+              onClick={() => handleSelectLeague(lg.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                active
+                  ? "bg-[#0F172A] text-[#FACC15] shadow-xs ring-1 ring-[#FACC15]/40"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200/75"
+              }`}
+            >
+              <span>{lg.badge}</span>
+              <span>{trv(lg.shortAr)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Featured Dark Stadium Hero Match Card (Model 1 Core!) */}
+      {heroMatch ? (
+        <div className="mt-2.5">
+          <MatchRowCard m={heroMatch} showLeagueBadge variant="stadium" />
         </div>
-      ) : (
-        /* Expanded Mode: Day tabs + full matches grid */
-        <div className="mt-2.5 border-t border-line/60 pt-2.5">
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5 text-xs">
-            <div className="flex flex-wrap items-center gap-1">
-              {(
-                [
-                  { key: "today", label: "اليوم" },
-                  { key: "tomorrow", label: "غداً" },
-                  { key: "yesterday", label: "أمس" },
-                  { key: "upcoming", label: "القادمة" },
-                ] as { key: DayTab; label: string }[]
-              ).map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setDayTab(t.key)}
-                  className={`rounded-xl px-2.5 py-1 font-extrabold transition ${
-                    dayTab === t.key
-                      ? "bg-ink text-paper"
-                      : "bg-surface text-muted hover:text-ink"
-                  }`}
-                >
-                  {tr(t.label)}
-                </button>
-              ))}
-              {liveCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setDayTab("live")}
-                  className={`rounded-xl px-2.5 py-1 font-extrabold transition ${
-                    dayTab === "live"
-                      ? "bg-alert text-white"
-                      : "bg-alert/10 text-alert"
-                  }`}
-                >
-                  🔴 {tr("مباشر")} ({liveCount})
-                </button>
-              ) : null}
-            </div>
-            <Link to="/sports-news" className="see-all text-xs">
-              {tr("صفحة المباريات")}
-              <ChevronLeft className="size-3.5" />
-            </Link>
+      ) : null}
+
+      {/* 4. Compact Upcoming & Other Matches List Below (المباريات القادمة) */}
+      {upcomingRows.length > 0 ? (
+        <div className="mt-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <span className="text-xs font-black text-[#0F172A]">
+              {tr("المباريات القادمة وباقي الجولة")}
+            </span>
+
+            {showAllRows ? (
+              <div className="flex items-center gap-1 text-[11px] font-extrabold">
+                {(
+                  [
+                    { key: "today", label: "اليوم" },
+                    { key: "tomorrow", label: "غداً" },
+                    { key: "yesterday", label: "أمس" },
+                  ] as { key: DayTab; label: string }[]
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setDayTab(t.key);
+                      setFeaturedMatchId(null);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 transition ${
+                      dayTab === t.key
+                        ? "bg-[#FACC15] text-[#0F172A]"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {tr(t.label)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="text-[11px] font-bold text-slate-400">
+                {tr("اضغط على أي مباراة لعرضها في بطاقة البث")}
+              </span>
+            )}
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            {filteredMatches.slice(0, 8).map((m) => (
-              <MatchRowCard key={m.id} m={m} showLeagueBadge />
-            ))}
+          <div className="space-y-2">
+            {visibleRows.map((item) => {
+              const homeAr = translateClubNameAr(item.homeTeam);
+              const awayAr = translateClubNameAr(item.awayTeam);
+              const isItemLive = item.status === "in";
+              const isItemDone = item.status === "post";
+              const subHint = isItemLive
+                ? item.statusTextAr || tr("مباشر الآن")
+                : isItemDone
+                  ? tr("انتهت المباراة")
+                  : formatKickoffCountdownAr(item.kickoffIso, item.dateLabelAr) || item.dateLabelAr;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFeaturedMatchId(item.id)}
+                  className="press flex w-full items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 bg-[#F8FAFC] px-3 py-2.5 text-right transition hover:border-[#EAB308] hover:bg-white"
+                >
+                  {/* Home Crest (Right) */}
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-slate-200/80 bg-white p-1 shadow-2xs [&_img]:size-6 [&_img]:object-contain">
+                    <TeamCrest name={homeAr} logo={item.homeLogo} />
+                  </div>
+
+                  {/* Center Matchup Line + Status/Time */}
+                  <div className="min-w-0 flex-1 text-center">
+                    <div className="flex items-center justify-center gap-1.5 truncate text-xs font-black text-[#0F172A] sm:text-[13px]">
+                      <span className="truncate">{homeAr}</span>
+                      {isItemLive || isItemDone ? (
+                        <span
+                          dir="ltr"
+                          className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-black ${
+                            isItemLive
+                              ? "bg-[#DC2626] text-white"
+                              : "bg-slate-200/80 text-[#0F172A]"
+                          }`}
+                        >
+                          {item.homeScore ?? 0} - {item.awayScore ?? 0}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-[11px] font-bold text-slate-400">vs</span>
+                          <span className="truncate">{awayAr}</span>
+                          <span className="text-slate-300">·</span>
+                          <span dir="ltr" className="shrink-0 font-black text-[#0F172A]">
+                            {item.kickoffTimeAr}
+                          </span>
+                        </>
+                      )}
+                      {isItemLive || isItemDone ? (
+                        <span className="truncate">{awayAr}</span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[10px] font-bold text-slate-500">
+                      <span>{item.leagueBadge}</span>
+                      <span className="truncate">{trv(item.leagueNameAr)}</span>
+                      <span>·</span>
+                      <span className={isItemLive ? "font-black text-[#DC2626]" : "text-[#CA8A04]"}>
+                        {subHint}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Away Crest (Left) */}
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-slate-200/80 bg-white p-1 shadow-2xs [&_img]:size-6 [&_img]:object-contain">
+                    <TeamCrest name={awayAr} logo={item.awayLogo} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
+
+          {upcomingRows.length > 3 ? (
+            <button
+              type="button"
+              onClick={() => setShowAllRows((v) => !v)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 py-2 text-xs font-extrabold text-[#0F172A] transition hover:border-[#FACC15] hover:bg-[#FEF9C3]/60"
+            >
+              <span>
+                {showAllRows
+                  ? tr("طي قائمة المباريات")
+                  : tr("عرض كل المباريات ({0})", leagueMatches.length)}
+              </span>
+              <ChevronDown
+                className={`size-4 transition-transform ${showAllRows ? "rotate-180" : ""}`}
+              />
+            </button>
+          ) : null}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
