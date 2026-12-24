@@ -164,6 +164,16 @@ export interface MerchantEditRequest {
   };
 }
 
+export interface AdminLeagueItem {
+  id: string;
+  nameAr: string;
+  shortAr: string;
+  countryAr: string;
+  badge: string;
+  enabled: boolean;
+  builtin?: boolean;
+}
+
 export interface LiveMatchCardItem {
   id: string;
   league: string;
@@ -173,6 +183,10 @@ export interface LiveMatchCardItem {
   awayScore: number;
   minuteOrTime: string;
   status: "live" | "upcoming" | "finished";
+  leagueId?: string;
+  streamUrl?: string;
+  channel?: string;
+  dateOffset?: -1 | 0 | 1;
 }
 
 export interface ScoresAndWeatherConfig {
@@ -182,6 +196,7 @@ export interface ScoresAndWeatherConfig {
     livePulseAnimation: boolean;
     enableFullWeekExpandButton: boolean;
     defaultLeague: string;
+    leagues?: AdminLeagueItem[];
     featuredMatches: LiveMatchCardItem[];
   };
   weather: {

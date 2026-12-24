@@ -1,3 +1,4 @@
+import { BUILTIN_LEAGUES } from "@/lib/news/matches";
 import { DEFAULT_SOCIAL_FEED_STORE } from "@/lib/social-feed/types";
 import { DEFAULT_AFFILIATE_STORE } from "@/lib/affiliate/types";
 import { busLines as realRahatBusLines } from "@/data/buses";
@@ -538,6 +539,7 @@ export const INITIAL_ADMIN_DATA: AdminDashboardState = {
       livePulseAnimation: true,
       enableFullWeekExpandButton: true,
       defaultLeague: "all",
+      leagues: structuredClone(BUILTIN_LEAGUES),
       featuredMatches: [
         {
           id: "m-1",

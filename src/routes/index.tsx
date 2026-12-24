@@ -2513,6 +2513,18 @@ async function fetchClientSportsDbLeague(league: {
     "fra.1": "4334",
     "uefa.champions": "4480",
     "sau.1": "4668",
+    "tur.1": "4339",
+    "ned.1": "4337",
+    "por.1": "4344",
+    "qat.1": "4609",
+    "uae.1": "4669",
+    "mar.1": "4520",
+    "egy.1": "4829",
+    "tun.1": "4756",
+    "jor.1": "4868",
+    "usa.1": "4346",
+    "bra.1": "4351",
+    "arg.1": "4406",
   };
   const sdbId = sdbMap[league.id];
   if (!sdbId) return [];
@@ -2600,8 +2612,9 @@ async function fetchClientSportsDbLeague(league: {
 }
 
 async function enrichBoardClientSide(board: MatchesBoardData): Promise<MatchesBoardData> {
-  const customMatches = board.matches.filter((m) => String(m.id).startsWith("custom-"));
-  const existingAuto = board.matches.filter((m) => !String(m.id).startsWith("custom-"));
+  const enabledLeagueIds = new Set(board.leagues.map((l) => l.id));
+  const customMatches = board.matches.filter((m) => String(m.id).startsWith("custom-") && (enabledLeagueIds.size === 0 || enabledLeagueIds.has(m.leagueId)));
+  const existingAuto = board.matches.filter((m) => !String(m.id).startsWith("custom-") && (enabledLeagueIds.size === 0 || enabledLeagueIds.has(m.leagueId)));
 
   const fetchedLists = await Promise.all(
     board.leagues.map(async (lg) => {
@@ -2614,7 +2627,7 @@ async function enrichBoardClientSide(board: MatchesBoardData): Promise<MatchesBo
 
   const clientFetched = fetchedLists.flat();
   const mergedAuto = clientFetched.length > 0 ? clientFetched : existingAuto;
-  const fallback = buildCuratedRoundFallback();
+  const fallback = buildCuratedRoundFallback().filter((fb) => enabledLeagueIds.size === 0 || enabledLeagueIds.has(fb.leagueId));
 
   // Ensure every enabled league has matches so no league tab is ever empty
   const byId = new Map<string, RichMatchItem>();
@@ -2712,9 +2725,11 @@ export function HomeMatchesWidget({ initial }: { initial: MatchesBoardData | nul
   }, [initial]);
 
   const allMatches = useMemo(() => {
-    const raw = board?.matches ?? [];
-    return raw.length > 0 ? raw : buildCuratedRoundFallback();
-  }, [board?.matches]);
+    const enabledIds = new Set((board?.leagues ?? []).map((l) => l.id));
+    const raw = (board?.matches ?? []).filter((m) => enabledIds.size === 0 || enabledIds.has(m.leagueId));
+    if (raw.length > 0) return raw;
+    return buildCuratedRoundFallback().filter((fb) => enabledIds.size === 0 || enabledIds.has(fb.leagueId));
+  }, [board?.matches, board?.leagues]);
 
   const leagueMatches = useMemo(() => {
     const filtered =
@@ -3041,9 +3056,11 @@ export function FullMatchesBoard({ initial }: { initial: MatchesBoardData | null
   }, [initial]);
 
   const allMatches = useMemo(() => {
-    const raw = board?.matches ?? [];
-    return raw.length > 0 ? raw : buildCuratedRoundFallback();
-  }, [board?.matches]);
+    const enabledIds = new Set((board?.leagues ?? []).map((l) => l.id));
+    const raw = (board?.matches ?? []).filter((m) => enabledIds.size === 0 || enabledIds.has(m.leagueId));
+    if (raw.length > 0) return raw;
+    return buildCuratedRoundFallback().filter((fb) => enabledIds.size === 0 || enabledIds.has(fb.leagueId));
+  }, [board?.matches, board?.leagues]);
 
   const matches = useMemo(() => {
     const byLeague =

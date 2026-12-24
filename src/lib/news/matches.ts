@@ -704,6 +704,18 @@ const SPORTSDB_LEAGUE_IDS: Record<string, string> = {
   "fra.1": "4334", // French Ligue 1
   "uefa.champions": "4480", // UEFA Champions League
   "sau.1": "4668", // Saudi Pro League
+  "tur.1": "4339", // Turkish Super Lig
+  "ned.1": "4337", // Dutch Eredivisie
+  "por.1": "4344", // Portuguese Primeira Liga
+  "qat.1": "4609", // Qatar Stars League
+  "uae.1": "4669", // UAE Pro League
+  "mar.1": "4520", // Moroccan Botola Pro
+  "egy.1": "4829", // Egyptian Premier League
+  "tun.1": "4756", // Tunisian Ligue 1
+  "jor.1": "4868", // Jordanian Pro League
+  "usa.1": "4346", // American MLS
+  "bra.1": "4351", // Brazilian Serie A
+  "arg.1": "4406", // Argentine Primera
 };
 
 async function fetchSportsDbEvents(league: LeagueConfig): Promise<MatchItem[]> {
@@ -779,7 +791,7 @@ async function fetchSportsDbEvents(league: LeagueConfig): Promise<MatchItem[]> {
 }
 
 async function fetchLeagueEvents(league: LeagueConfig, dateRangeParam: string): Promise<MatchItem[]> {
-  if (league.id === "local.rahat") return [];
+  if (league.id === "local.rahat" || league.id.startsWith("custom.")) return [];
   const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(league.id)}/scoreboard?dates=${dateRangeParam}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3_800);
@@ -889,11 +901,15 @@ export async function loadMatchesBoard(forceFresh = false): Promise<MatchesBoard
   }
 
   if (!forceFresh && boardCache && Date.now() - boardCache.at < 60_000) {
+    const activeList = settings.leagues.filter((l) => l.enabled);
+    const activeSet = new Set(activeList.map((l) => l.id));
     return {
       ...boardCache.data,
       enabled: settings.enabled,
       showOnHome: settings.showOnHome,
       defaultLeague: settings.defaultLeague,
+      leagues: activeList,
+      matches: boardCache.data.matches.filter((m) => activeSet.has(m.leagueId)),
     };
   }
 

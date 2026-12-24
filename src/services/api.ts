@@ -1,3 +1,4 @@
+import { BUILTIN_LEAGUES } from "@/lib/news/matches";
 import { adminGetSocialFeed, adminSaveSocialFeed } from "@/lib/social-feed/api";
 import { DEFAULT_SOCIAL_FEED_STORE, sanitizeSocialFeedStore } from "@/lib/social-feed/types";
 import { adminGetAffiliateStore, adminSaveAffiliateStore } from "@/lib/affiliate/api";
@@ -490,6 +491,26 @@ export async function loadAdminDashboardState(): Promise<{
       base.scoresWeather.matches.enabled = ms.enabled;
       base.scoresWeather.matches.showOnHome = ms.showOnHome;
       base.scoresWeather.matches.defaultLeague = ms.defaultLeague;
+      base.scoresWeather.matches.leagues =
+        Array.isArray(ms.leagues) && ms.leagues.length > 0
+          ? ms.leagues
+          : structuredClone(BUILTIN_LEAGUES);
+      if (Array.isArray(ms.customMatches) && ms.customMatches.length > 0) {
+        base.scoresWeather.matches.featuredMatches = ms.customMatches.map((cm) => ({
+          id: cm.id,
+          leagueId: cm.leagueId,
+          league: cm.leagueNameAr,
+          homeTeam: cm.homeTeam,
+          awayTeam: cm.awayTeam,
+          homeScore: cm.homeScore,
+          awayScore: cm.awayScore,
+          minuteOrTime: cm.status === "in" ? (cm.minute || cm.kickoff) : cm.kickoff,
+          status: cm.status === "in" ? "live" : cm.status === "post" ? "finished" : "upcoming",
+          streamUrl: cm.streamUrl,
+          channel: cm.channel,
+          dateOffset: cm.dateOffset,
+        }));
+      }
     }
 
     // Authoritative Facebook & X Square Slider merge from PostgreSQL (`social_posts_feed_v1`)
@@ -843,12 +864,40 @@ export async function saveAdminDashboardState(state: AdminDashboardState): Promi
     const matchesSyncPromise = (async () => {
       const mCur = await adminGetMatchesSettings();
       if (!mCur.authed || !mCur.settings) return;
+      const activeLeagues =
+        Array.isArray(state.scoresWeather.matches.leagues) &&
+        state.scoresWeather.matches.leagues.length > 0
+          ? state.scoresWeather.matches.leagues
+          : mCur.settings.leagues;
+      const syncedCustomMatches = (state.scoresWeather.matches.featuredMatches ?? []).map((fm) => {
+        const lg =
+          activeLeagues.find(
+            (l) => l.id === fm.leagueId || l.shortAr === fm.league || l.nameAr === fm.league,
+          ) ?? activeLeagues[0];
+        return {
+          id: String(fm.id || `m-${Date.now()}`).replace(/^custom-/, "").slice(0, 24),
+          leagueId: lg?.id ?? "local.rahat",
+          leagueNameAr: lg?.shortAr || fm.league || "مباريات اليوم",
+          homeTeam: fm.homeTeam,
+          awayTeam: fm.awayTeam,
+          homeScore: Number(fm.homeScore) || 0,
+          awayScore: Number(fm.awayScore) || 0,
+          kickoff: fm.minuteOrTime || "20:00",
+          dateOffset: fm.dateOffset === -1 || fm.dateOffset === 1 ? fm.dateOffset : (0 as const),
+          status: fm.status === "live" ? ("in" as const) : fm.status === "finished" ? ("post" as const) : ("pre" as const),
+          minute: fm.status === "live" ? fm.minuteOrTime : undefined,
+          streamUrl: fm.streamUrl?.trim() || undefined,
+          channel: fm.channel?.trim() || undefined,
+        };
+      });
       await adminSaveMatchesSettings({
         data: {
           ...mCur.settings,
           enabled: state.scoresWeather.matches.enabled,
           showOnHome: state.scoresWeather.matches.showOnHome,
           defaultLeague: state.scoresWeather.matches.defaultLeague || "all",
+          leagues: activeLeagues,
+          customMatches: syncedCustomMatches,
         },
       });
     })();
