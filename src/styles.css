@@ -1225,43 +1225,122 @@ ins.adsbygoogle:empty {
 :root {
   --rp-admob-banner-offset: 0px;
   --rp-admob-top-offset: 0px;
+  --rp-ios-safe-top: env(safe-area-inset-top, 0px);
+  --rp-ios-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --rp-ios-safe-left: env(safe-area-inset-left, 0px);
+  --rp-ios-safe-right: env(safe-area-inset-right, 0px);
+  --rp-admob-effective-offset: var(--rp-admob-banner-offset, 0px);
 }
 
-/* Lift Bottom Navigation Bar cleanly above native AdMob bottom banner in Android & iOS apps */
+/* On iOS (iPhone 18 Pro Max & all notched/Dynamic Island iPhones), native GADBannerView anchors ABOVE safeAreaLayoutGuide.bottom (~34px)! */
+html[data-rp-platform="ios"][data-admob-pos="bottom"] {
+  --rp-admob-effective-offset: calc(var(--rp-admob-banner-offset, 68px) + max(env(safe-area-inset-bottom, 0px), 34px));
+}
+
+/* Hide iOS safe-area shields by default on desktop/Android */
+#rp-ios-top-safe-shield,
+#rp-ios-bottom-safe-shield {
+  display: none;
+}
+
+/* ==================== iPhone 18 Pro Max Curved Top & Bottom Safe-Area Harmony ==================== */
+html[data-rp-platform="ios"] #rp-ios-top-safe-shield {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 45;
+  pointer-events: none;
+}
+
+/* Keep sticky header completely below the curved iPhone 18 Pro Max Dynamic Island & top corners */
+html[data-rp-platform="ios"] header.sticky.top-0,
+html[data-rp-platform="ios"] header.edge-b.sticky {
+  top: env(safe-area-inset-top, 0px) !important;
+  padding-left: max(0.75rem, calc(env(safe-area-inset-left, 0px) + 10px)) !important;
+  padding-right: max(0.75rem, calc(env(safe-area-inset-right, 0px) + 10px)) !important;
+}
+
+/* If iOS WKWebView is in full-screen overlay mode (no auto scrollView top inset), pad body below Dynamic Island */
+html[data-rp-platform="ios"][data-rp-ios-autoinset="0"] body {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Curved Bottom Corners & Home Indicator Safe Padding on iOS when NO bottom AdMob banner is active */
+html[data-rp-platform="ios"]:not([data-admob-pos="bottom"]) #rp-global-bottom-bar.bottom-0,
+html[data-rp-platform="ios"]:not([data-admob-pos="bottom"]) nav.custom-botbar.bottom-0 {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 28px)) !important;
+  padding-left: max(12px, calc(env(safe-area-inset-left, 0px) + 12px)) !important;
+  padding-right: max(12px, calc(env(safe-area-inset-right, 0px) + 12px)) !important;
+}
+
+/* ==================== Lift Bottom Bar Cleanly Above Native AdMob Banner (Android & iOS) ==================== */
 html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-0,
 html[data-admob-pos="bottom"] nav.custom-botbar.bottom-0,
 html[data-admob-pos="bottom"] nav.edge-t.fixed.bottom-0 {
-  bottom: var(--rp-admob-banner-offset, 0px) !important;
-  padding-bottom: 0px !important;
+  bottom: var(--rp-admob-effective-offset, 0px) !important;
+  padding-bottom: 4px !important;
+  padding-top: 4px !important;
   border-bottom: 1px solid var(--color-line, rgba(15, 23, 42, 0.12)) !important;
+}
+
+html[data-rp-platform="ios"][data-admob-pos="bottom"] #rp-global-bottom-bar,
+html[data-rp-platform="ios"][data-admob-pos="bottom"] nav.custom-botbar {
+  padding-left: max(12px, calc(env(safe-area-inset-left, 0px) + 12px)) !important;
+  padding-right: max(12px, calc(env(safe-area-inset-right, 0px) + 12px)) !important;
+}
+
+/* Frosted Bottom Safe-Area Backdrop behind native AdMob banner & curved bottom corners on iOS */
+html[data-rp-platform="ios"][data-admob-pos="bottom"] #rp-ios-bottom-safe-shield {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--rp-admob-effective-offset, 102px);
+  background: var(--color-paper, #ffffff);
+  border-top: 1px solid var(--color-line, #e4e6ea);
+  z-index: 35;
+  pointer-events: none;
 }
 
 html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-2,
 html[data-admob-pos="bottom"] nav.custom-botbar.bottom-2 {
-  bottom: calc(var(--rp-admob-banner-offset, 0px) + 0.5rem) !important;
+  bottom: calc(var(--rp-admob-effective-offset, 0px) + 0.5rem) !important;
 }
 
 html[data-admob-pos="bottom"] #rp-global-bottom-bar.bottom-3,
 html[data-admob-pos="bottom"] nav.custom-botbar.bottom-3 {
-  bottom: calc(var(--rp-admob-banner-offset, 0px) + 0.75rem) !important;
+  bottom: calc(var(--rp-admob-effective-offset, 0px) + 0.75rem) !important;
 }
 
-/* Reserve extra bottom scroll space so page cards & footer scroll completely above both the raised Bottom Bar and AdMob Banner */
+/* Reserve generous bottom scroll clearance so page content & footer scroll completely above Bottom Bar + AdMob Banner */
 @media (max-width: 767px) {
   html[data-admob-pos="bottom"] footer {
-    padding-bottom: calc(7.5rem + var(--rp-admob-banner-offset, 0px)) !important;
+    padding-bottom: calc(8.25rem + var(--rp-admob-effective-offset, 0px)) !important;
   }
   html[data-admob-pos="bottom"] body {
-    padding-bottom: var(--rp-admob-banner-offset, 0px);
+    padding-bottom: var(--rp-admob-effective-offset, 0px);
   }
 }
 
-/* Top AdMob Banner mode: shift sticky header & body down cleanly */
+/* Top AdMob Banner mode */
 html[data-admob-pos="top"] body {
-  padding-top: var(--rp-admob-top-offset, 0px) !important;
+  padding-top: calc(var(--rp-admob-top-offset, 0px) + env(safe-area-inset-top, 0px)) !important;
 }
 html[data-admob-pos="top"] header.sticky.top-0 {
-  top: var(--rp-admob-top-offset, 0px) !important;
+  top: calc(var(--rp-admob-top-offset, 0px) + env(safe-area-inset-top, 0px)) !important;
+}
+
+/* Suppress any Web AdSense sticky anchor bar inside native Capacitor app so only native AdMob owns the bottom bar! */
+html[data-rp-native="1"] ins.adsbygoogle[data-anchor-status],
+html[data-rp-native="1"] div[id^="google_ads_static_frame"] {
+  display: none !important;
 }
 /* END_ADMOB_BOTTOM_BAR_OFFSET */
 

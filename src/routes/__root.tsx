@@ -1,5 +1,6 @@
 import { AppTouchPhysicsBridge } from "@/components/AppTouchPhysicsBridge";
 import { normalizeAdMobUnitId, syncMobileAdsRuntime } from "@/services/admobService";
+import { clearAllNativeInlineAdMobSlots } from "@/services/admobService";
 import {
   createRootRoute,
   HeadContent,
@@ -252,7 +253,7 @@ function GlobalCustomBottomBar() {
           backgroundColor: customCfg.bg,
           color: customCfg.fg,
           borderRadius: `${customCfg.r}px`,
-          bottom: `calc(var(--rp-admob-banner-offset, 0px) + ${customCfg.m}px)`,
+          bottom: `calc(var(--rp-admob-effective-offset, var(--rp-admob-banner-offset, 0px)) + ${customCfg.m}px)`,
           left: customCfg.m > 0 ? `${customCfg.m}px` : "0px",
           right: customCfg.m > 0 ? `${customCfg.m}px` : "0px",
         }
@@ -589,6 +590,7 @@ function GoogleMobileAdsBridge({
   pathname: string;
 }) {
   useEffect(() => {
+    clearAllNativeInlineAdMobSlots();
     void syncMobileAdsRuntime(
       {
         ...config,
@@ -617,9 +619,10 @@ function RootComponent() {
     <html lang={i18n.lang} dir={i18n.dir} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: langRedirectScript(i18n.lang, defLang, i18n.langs.map((l) => l.code)) }} />
+        <script id="rp-ios-safearea-boot" dangerouslySetInnerHTML={{ __html: "(function(){try{var ua=navigator.userAgent||\"\";var cap=window.Capacitor;var plat=(cap&&cap.getPlatform&&cap.getPlatform())||(/iPhone|iPad|iPod/i.test(ua)||(navigator.platform===\"MacIntel\"&&navigator.maxTouchPoints>1)?\"ios\":/Android/i.test(ua)?\"android\":\"web\");var isNat=Boolean((cap&&cap.isNativePlatform&&cap.isNativePlatform())||/RahatPostApp\\//i.test(ua));var d=document.documentElement;if(plat===\"ios\"||plat===\"android\")d.setAttribute(\"data-rp-platform\",plat);if(isNat)d.setAttribute(\"data-rp-native\",\"1\");if(plat===\"ios\"&&isNat){window.addEventListener(\"DOMContentLoaded\",function(){try{var topRect=d.getBoundingClientRect().top;if(window.scrollY<=1&&topRect>20){d.setAttribute(\"data-rp-ios-autoinset\",\"1\");}else{d.setAttribute(\"data-rp-ios-autoinset\",\"0\");}}catch(e){}});}}catch(e){}})();" }} />
         <meta name="google-mobile-ads-android-app-id" content={mobileAdsCfg.androidAppId} />
         <meta name="google-mobile-ads-ios-app-id" content={mobileAdsCfg.iosAppId} />
-        {allowAdsOnPage && !nativeShell ? (
+        {allowAdsOnPage ? (
           <>
             <script
               async
@@ -657,7 +660,9 @@ function RootComponent() {
           <AuthProvider>
             <AppTouchPhysicsBridge />
             <Outlet />
+            <div id="rp-ios-top-safe-shield" aria-hidden="true" />
             <GlobalCustomBottomBar />
+            <div id="rp-ios-bottom-safe-shield" aria-hidden="true" />
           </AuthProvider>
           <SiteAnalytics />
           {allowAdsOnPage ? <GoogleServices /> : null}
@@ -681,7 +686,7 @@ function baseHead() {
   return {
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" },
       // Fallbacks; every public route sets its own title/description/canonical via seo().
       { title: tr("رهط بوست | أخبار رهط والنقب") },
       {

@@ -1,13 +1,63 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSiteSettings } from "@/lib/site-settings/context";
+import { useEffect, useMemo, useRef } from "react";
 import type { BetweenSectionAdMobSlot as BetweenSlotConfig } from "@/components/admin/types";
+import { InlineMobileAdSlot } from "@/components/InlineMobileAdSlot";
+import { tr } from "@/lib/i18n/core";
+import { useSiteSettings } from "@/lib/site-settings/context";
 import {
+  APPROVED_ADMOB_BANNER_ID,
   getNativePlatform,
   isNativeApp,
   normalizeAdMobUnitId,
   showBanner,
   showInterstitial,
 } from "@/services/admobService";
+
+const DEFAULT_BETWEEN_SECTION_SLOTS: BetweenSlotConfig[] = [
+  {
+    id: "bsec-after-news",
+    label: "إعلان AdMob بعد قسم آخر الأخبار",
+    afterSectionKey: "news",
+    enabled: true,
+    androidEnabled: true,
+    iosEnabled: true,
+    androidUnitId: APPROVED_ADMOB_BANNER_ID,
+    iosUnitId: APPROVED_ADMOB_BANNER_ID,
+    adFormat: "banner",
+  },
+  {
+    id: "bsec-after-matches",
+    label: "إعلان AdMob بعد قسم مباريات اليوم",
+    afterSectionKey: "matches",
+    enabled: true,
+    androidEnabled: true,
+    iosEnabled: true,
+    androidUnitId: APPROVED_ADMOB_BANNER_ID,
+    iosUnitId: APPROVED_ADMOB_BANNER_ID,
+    adFormat: "banner",
+  },
+  {
+    id: "bsec-after-israel",
+    label: "إعلان AdMob بعد قسم أخبار إسرائيل",
+    afterSectionKey: "israel",
+    enabled: true,
+    androidEnabled: true,
+    iosEnabled: true,
+    androidUnitId: APPROVED_ADMOB_BANNER_ID,
+    iosUnitId: APPROVED_ADMOB_BANNER_ID,
+    adFormat: "native",
+  },
+  {
+    id: "bsec-after-sports",
+    label: "إعلان AdMob بعد قسم رياضة",
+    afterSectionKey: "sports",
+    enabled: true,
+    androidEnabled: true,
+    iosEnabled: true,
+    androidUnitId: APPROVED_ADMOB_BANNER_ID,
+    iosUnitId: APPROVED_ADMOB_BANNER_ID,
+    adFormat: "banner",
+  },
+];
 
 function decodeBase64UrlJson<T>(b64u: string): T | null {
   try {
@@ -34,7 +84,7 @@ function normSectionMatchKey(k: string): string {
     .toLowerCase();
 }
 
-function SingleBetweenAdMobTrigger({
+function SingleBetweenAdMobRenderer({
   slot,
   bannerPos,
 }: {
@@ -43,30 +93,24 @@ function SingleBetweenAdMobTrigger({
 }) {
   const triggerRef = useRef<HTMLDivElement>(null);
   const firedRef = useRef(false);
-  const [nativeActive, setNativeActive] = useState(false);
+
+  const platform = getNativePlatform();
+  const platformAllowed = !isNativeApp() || (platform === "ios" ? slot.iosEnabled !== false : slot.androidEnabled !== false);
+  const rawUnitId = platform === "ios" ? slot.iosUnitId : slot.androidUnitId;
+  const isPopupTrigger = slot.adFormat === "interstitial_trigger";
+  const safeUnitId = normalizeAdMobUnitId(
+    rawUnitId,
+    isPopupTrigger ? "interstitial" : "banner",
+  );
 
   useEffect(() => {
-    const native = isNativeApp();
-    setNativeActive(native);
-    if (!native || !triggerRef.current) return;
-
-    const platform = getNativePlatform();
-    const platformAllowed = platform === "ios" ? slot.iosEnabled : slot.androidEnabled;
-    const rawUnitId = platform === "ios" ? slot.iosUnitId : slot.androidUnitId;
-    if (!platformAllowed) return;
-
-    const isPopupTrigger = slot.adFormat === "interstitial_trigger";
-    const safeUnitId = normalizeAdMobUnitId(
-      rawUnitId,
-      isPopupTrigger ? "interstitial" : "banner",
-    );
+    if (!isNativeApp() || !platformAllowed || !triggerRef.current) return;
 
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting || firedRef.current) continue;
           firedRef.current = true;
-
           if (isPopupTrigger) {
             void showInterstitial({ adId: safeUnitId });
           } else {
@@ -77,50 +121,60 @@ function SingleBetweenAdMobTrigger({
           }
         }
       },
-      { threshold: 0.25 },
+      { threshold: 0.2 },
     );
 
     io.observe(triggerRef.current);
     return () => io.disconnect();
-  }, [bannerPos, slot]);
+  }, [bannerPos, isPopupTrigger, platformAllowed, safeUnitId]);
 
-  const hasVisualCard = Boolean(slot.fallbackImageUrl || slot.fallbackTitle);
+  if (!platformAllowed) return null;
 
-  // Zero-height sentinel when no visual sponsor card is configured — NEVER renders an empty white box!
-  if (!hasVisualCard) {
-    return nativeActive ? (
-      <div ref={triggerRef} aria-hidden className="m-0 h-0 w-full overflow-hidden p-0" />
-    ) : null;
-  }
+  const hasVisualSponsorCard = Boolean(slot.fallbackImageUrl || slot.fallbackTitle);
 
   return (
-    <div ref={triggerRef} className="overflow-hidden rounded-2xl border border-line bg-paper p-3 shadow-2xs">
-      <a
-        href={slot.fallbackTargetUrl || "/directory"}
-        target={slot.fallbackTargetUrl?.startsWith("http") ? "_blank" : undefined}
-        rel="noopener sponsored"
-        className="block"
-      >
-        {slot.fallbackImageUrl ? (
-          <img
-            src={slot.fallbackImageUrl}
-            alt={slot.fallbackTitle || slot.label}
-            className="max-h-44 w-full rounded-xl object-cover"
-            loading="lazy"
-          />
-        ) : null}
-        {slot.fallbackTitle ? (
-          <p className="mt-2 text-xs font-extrabold text-ink">{slot.fallbackTitle}</p>
-        ) : null}
-      </a>
+    <div ref={triggerRef} className="empty:m-0 empty:hidden">
+      {/* 1. Real Inline AdMob / Responsive Google Slot between sections */}
+      {!isPopupTrigger ? (
+        <InlineMobileAdSlot
+          slotKey={`bsec-${slot.id}`}
+          adUnitId={safeUnitId}
+          format={slot.adFormat === "native" ? "medium_rectangle" : "banner"}
+          webPlacement="home"
+        />
+      ) : null}
+
+      {/* 2. Optional Admin Sponsor Fallback Card if configured */}
+      {hasVisualSponsorCard ? (
+        <div className="my-2 overflow-hidden rounded-2xl border border-line bg-paper p-3 shadow-2xs">
+          <div className="mb-1.5 flex items-center justify-between text-[10px] font-extrabold text-muted">
+            <span>{tr("إعلان")}</span>
+            <span>{slot.label}</span>
+          </div>
+          <a
+            href={slot.fallbackTargetUrl || "/directory"}
+            target={slot.fallbackTargetUrl?.startsWith("http") ? "_blank" : undefined}
+            rel="noopener noreferrer sponsored"
+            className="block"
+          >
+            {slot.fallbackImageUrl ? (
+              <img
+                src={slot.fallbackImageUrl}
+                alt={slot.fallbackTitle || slot.label}
+                className="max-h-44 w-full rounded-xl object-cover"
+                loading="lazy"
+              />
+            ) : null}
+            {slot.fallbackTitle ? (
+              <p className="mt-2 text-xs font-extrabold text-ink">{slot.fallbackTitle}</p>
+            ) : null}
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/**
- * Renders configured Between-Section AdMob slots right after `sectionKey` (e.g. "news", "israel", "csec~فن و موضة").
- * Uses unified `admobService` with automatic Ad Unit ID validation/healing and zero blank space.
- */
 export function BetweenSectionAdMobSlot({
   sectionKey,
   sectionName,
@@ -139,12 +193,17 @@ export function BetweenSectionAdMobSlot({
     }>(item.subtitle);
   }, [st.quickLinks]);
 
+  const activeSlotsList = useMemo(() => {
+    if (Array.isArray(parsed?.betweenSectionSlots) && parsed.betweenSectionSlots.length > 0) {
+      return parsed.betweenSectionSlots;
+    }
+    return DEFAULT_BETWEEN_SECTION_SLOTS;
+  }, [parsed]);
+
   const matchingSlots = useMemo(() => {
-    const list = parsed?.betweenSectionSlots ?? [];
-    if (!list.length) return [];
     const targetNormA = normSectionMatchKey(sectionKey);
     const targetNormB = sectionName ? normSectionMatchKey(sectionName) : "";
-    return list.filter((s) => {
+    return activeSlotsList.filter((s) => {
       if (!s.enabled) return false;
       const slotNorm = normSectionMatchKey(s.afterSectionKey);
       return (
@@ -152,14 +211,14 @@ export function BetweenSectionAdMobSlot({
         (slotNorm && (slotNorm === targetNormA || (targetNormB && slotNorm === targetNormB)))
       );
     });
-  }, [parsed, sectionKey, sectionName]);
+  }, [activeSlotsList, sectionKey, sectionName]);
 
   if (matchingSlots.length === 0) return null;
 
   return (
     <>
       {matchingSlots.map((slot) => (
-        <SingleBetweenAdMobTrigger
+        <SingleBetweenAdMobRenderer
           key={slot.id}
           slot={slot}
           bannerPos={parsed?.bannerPosition === "top" ? "top" : "bottom"}

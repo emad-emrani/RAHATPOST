@@ -648,9 +648,12 @@ function ArticlePage() {
               {showFull && displayParagraphs.length > 0 ? (
                 <div dir="auto" className="mt-5 space-y-4 rounded-2xl border border-line/70 bg-surface/40 p-4 text-base leading-relaxed font-medium text-ink sm:text-lg">
                   {displayParagraphs.map((para, idx) => (
-                    <p key={idx} className="whitespace-pre-line leading-8">
-                      {trv(para)}
-                    </p>
+                    <div key={idx} className="space-y-4">
+                      <p className="whitespace-pre-line leading-8">{trv(para)}</p>
+                      {idx === 1 && displayParagraphs.length >= 3 ? (
+                        <ArticleAdsSlot articleSlug={article.slug} position="para" />
+                      ) : null}
+                    </div>
                   ))}
                 </div>
               ) : null}

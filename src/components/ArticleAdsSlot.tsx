@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { AdSlots } from "@/components/google-services";
-import { useSiteSettings } from "@/lib/site-settings/context";
-import { tr } from "@/lib/i18n/core";
 import type { LocalBannerAd, WebAdPlacement } from "@/components/admin/types";
-import { notifyArticleOpened } from "@/services/admobService";
+import { InlineMobileAdSlot } from "@/components/InlineMobileAdSlot";
+import { tr } from "@/lib/i18n/core";
+import { useSiteSettings } from "@/lib/site-settings/context";
+import { getPlatformUnits, isNativeApp, notifyArticleOpened } from "@/services/admobService";
 
 function decodeBase64UrlJson<T>(b64u: string): T | null {
   try {
@@ -19,10 +19,6 @@ function decodeBase64UrlJson<T>(b64u: string): T | null {
   }
 }
 
-/**
- * Renders admin-configured Local Sponsor Banners (`localBanners`) on both Website & Mobile Apps.
- * Collapses cleanly to 0px when no active banner is configured for `placement` — zero empty white boxes!
- */
 export function LocalBannerSlot({
   placement,
   className = "",
@@ -82,36 +78,48 @@ export function LocalBannerSlot({
 }
 
 /**
- * Unified In-Article Ads Component (`داخل الأخبار`) for BOTH Website (`rahatpost.com`) AND Mobile Apps (Android & iOS):
- * - On Mobile Apps: triggers `notifyArticleOpened(articleSlug)` to activate/refresh the in-article AdMob Banner
- *   AND display the preloaded Popup AdMob Interstitial (`إعلان AdMob منبثق داخل الأخبار`) when enabled.
- * - On Website: renders Google AdSense `<AdSlots placement="article" />` (auto-collapsing if unfilled).
- * - On Both: renders any active `article_inline` Local Sponsor Banner.
+ * Unified In-Article Ads Component (`داخل الخبر`) for BOTH Mobile Apps (iOS & Android) AND Website:
+ * - Triggers `notifyArticleOpened(articleSlug)` (native AdMob Interstitial + fresh In-Article AdMob unit)
+ * - Mounts real inline scrolling `<InlineMobileAdSlot />` at `mid` (Medium Rectangle) and `bottom` (Adaptive Banner)
+ * - Renders any configured `article_inline` Local Sponsor Banner and Web `<AdSlots placement="article" />`
  */
 export function ArticleAdsSlot({
   articleSlug,
   position,
 }: {
   articleSlug: string;
-  position: "mid" | "bottom";
+  position: "mid" | "bottom" | "para";
 }) {
   useEffect(() => {
     if (position !== "mid" || !articleSlug) return;
     void notifyArticleOpened(articleSlug);
   }, [articleSlug, position]);
 
-  if (position === "mid") {
+  const native = typeof window !== "undefined" && isNativeApp();
+  const units = native ? getPlatformUnits() : null;
+
+  if (position === "mid" || position === "para") {
     return (
       <div className="my-4 empty:my-0 empty:hidden">
-        <LocalBannerSlot placement="article_inline" />
-        <AdSlots placement="article" />
+        {position === "mid" ? <LocalBannerSlot placement="article_inline" /> : null}
+        <InlineMobileAdSlot
+          slotKey={`art-${position}-${articleSlug}`}
+          adUnitId={units?.inArticleId}
+          format={position === "mid" ? "medium_rectangle" : "banner"}
+          webPlacement="article"
+        />
       </div>
     );
   }
 
   return (
     <div className="my-3 empty:my-0 empty:hidden">
-      <AdSlots placement="article" />
+      <InlineMobileAdSlot
+        slotKey={`art-bot-${articleSlug}`}
+        adUnitId={units?.bannerId}
+        format="banner"
+        webPlacement="article"
+      />
     </div>
   );
 }

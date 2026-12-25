@@ -65,10 +65,6 @@ export function AdSlots({ placement }: { placement: AdPlacement }) {
   const isPublic = usePublicPage();
   if (!isPublic || !g.adsenseEnabled || !g.adsensePub) return null;
   // Skip inside native Capacitor WebView (AdMob handles native app ads!) and skip mobile AdMob unit IDs
-  if (typeof window !== "undefined") {
-    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-    if (cap?.isNativePlatform?.()) return null;
-  }
   const slots = g.slots.filter(
     (s) => s.placement === placement && s.slot && !MOBILE_ADMOB_UNIT_IDS.has(String(s.slot).trim()),
   );

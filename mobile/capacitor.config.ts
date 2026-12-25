@@ -15,7 +15,7 @@ const config: CapacitorConfig = {
     // Google / Facebook sign-in is NOT done in the WebView (they block it); see README.
     allowNavigation: ["rahatpost.com", "*.rahatpost.com"],
   },
-  backgroundColor: "#f2c94c",
+  backgroundColor: "#ffffff",
   // Lets the site recognise the store app (e.g. hide "install the app" prompts).
   appendUserAgent: "RahatPostApp/1.0.0",
   android: {
@@ -34,7 +34,7 @@ const config: CapacitorConfig = {
       showSpinner: false,
       androidScaleType: "CENTER_INSIDE",
     },
-    StatusBar: { style: "LIGHT", backgroundColor: "#f2c94c", overlaysWebView: false },
+    StatusBar: { style: "DARK", backgroundColor: "#ffffff", overlaysWebView: false },
   },
 };
 
