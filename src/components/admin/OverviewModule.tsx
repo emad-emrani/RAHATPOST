@@ -1,20 +1,26 @@
 import {
   Activity,
+  ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
   Bus,
   CheckCircle2,
   Clock,
   CloudSun,
   Flame,
+  Globe,
   Layers,
   Newspaper,
+  RefreshCw,
   Send,
+  Smartphone,
   Store,
   Trophy,
   Users,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
+import type { LiveAnalyticsSnapshot } from "@/lib/analytics/live-types";
 import { SectionCard, ToggleSwitch } from "./AdminPrimitives";
 import type {
   AdminDashboardState,
@@ -34,11 +40,17 @@ const DURATION_OPTIONS: { value: number; label: string }[] = [
 
 export function OverviewModule({
   state,
+  liveAnalytics,
+  analyticsLoading,
+  onRefreshAnalytics,
   onPublishBreaking,
   onToggleLiveService,
   onNavigateTab,
 }: {
   state: AdminDashboardState;
+  liveAnalytics?: LiveAnalyticsSnapshot | null;
+  analyticsLoading?: boolean;
+  onRefreshAnalytics?: () => void;
   onPublishBreaking: (next: BreakingNewsBarConfig) => Promise<void> | void;
   onToggleLiveService: (serviceId: "buses" | "matches" | "weather", online: boolean) => void;
   onNavigateTab: (tab: AdminTabId) => void;
@@ -49,8 +61,37 @@ export function OverviewModule({
   const [link, setLink] = useState(state.breakingNews.link || "/news");
   const [publishing, setPublishing] = useState(false);
 
-  const publishedCount = state.articles.filter((a) => a.status !== "draft").length;
-  const pendingMerchants = state.merchantRequests.filter((r) => r.status === "pending").length;
+  const localPublishedCount = state.articles.filter((a) => a.status !== "draft").length;
+  const dbPublishedCount = liveAnalytics?.internal
+    ? liveAnalytics.internal.staffNews + liveAnalytics.internal.readerNews
+    : localPublishedCount;
+
+  const pendingModerationCount = liveAnalytics?.internal
+    ? liveAnalytics.internal.pending.readerNews +
+      liveAnalytics.internal.pending.ads +
+      liveAnalytics.internal.pending.businesses +
+      liveAnalytics.internal.pending.comments
+    : state.articles.filter((a) => a.status === "draft").length;
+
+  const pendingMerchants = liveAnalytics?.internal
+    ? Math.max(
+        liveAnalytics.internal.pending.businesses,
+        state.merchantRequests.filter((r) => r.status === "pending").length,
+      )
+    : state.merchantRequests.filter((r) => r.status === "pending").length;
+
+  const realVisitorsToday = liveAnalytics ? liveAnalytics.today.visitors : 0;
+  const realViewsToday = liveAnalytics ? liveAnalytics.today.views : 0;
+  const realTrendPct = liveAnalytics?.today.trendPct ?? null;
+  const realActiveNow = liveAnalytics ? liveAnalytics.realtime.activeNow : 0;
+
+  const todayWeb = liveAnalytics?.today.webVisitors ?? 0;
+  const todayIos = liveAnalytics?.today.iosVisitors ?? 0;
+  const todayAndroid = liveAnalytics?.today.androidVisitors ?? 0;
+
+  const activeWeb = liveAnalytics?.realtime.activeWebTotal ?? 0;
+  const activeApps = liveAnalytics?.realtime.activeAppsTotal ?? 0;
+  const topActiveSection = liveAnalytics?.realtime.topActiveSection ?? "";
 
   const handleInstantPublish = async () => {
     if (enabled && text.trim().length < 5) return;
@@ -176,7 +217,6 @@ export function OverviewModule({
           </div>
         </div>
 
-        {/* Live Ticker Preview */}
         {text.trim() ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs text-white">
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -198,51 +238,119 @@ export function OverviewModule({
         ) : null}
       </div>
 
-      {/* 2. 4 KPI Cards */}
+      {/* Live Analytics Strip Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-900">
+          <span className="size-2.5 animate-pulse rounded-full bg-emerald-500" />
+          <span>إحصائيات حقيقية ومباشرة 100% من زيارات الموقع وتطبيقي iOS وAndroid</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {onRefreshAnalytics ? (
+            <button
+              type="button"
+              onClick={onRefreshAnalytics}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-800 transition hover:bg-emerald-100/60"
+            >
+              <RefreshCw className={`size-3.5 ${analyticsLoading ? "animate-spin" : ""}`} />
+              <span>تحديث</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onNavigateTab("analytics")}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-black text-[#FACC15] shadow-2xs transition hover:bg-slate-800"
+          >
+            <BarChart3 className="size-3.5" />
+            <span>فتح صفحة الإحصائيات التفصيلية</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. 4 Real-Time KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Visitors Today */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        {/* Card 1: Real Visitors Today */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab("analytics")}
+          className="group rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs transition hover:border-[#EAB308] hover:shadow-sm"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-slate-500">زوار اليوم (رهط والنقب)</span>
+            <span className="text-xs font-extrabold text-slate-500">زوار اليوم (إحصائية حقيقية)</span>
             <span className="grid size-9 place-items-center rounded-xl bg-[#FEF9C3] text-[#0F172A]">
               <Users className="size-4.5" />
             </span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
+          <div className="mt-3 flex flex-wrap items-baseline gap-2">
             <span className="text-2xl font-black text-[#0F172A]">
-              {state.kpis.visitorsToday.toLocaleString("en-US")}
+              {realVisitorsToday.toLocaleString("en-US")}
             </span>
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700">
-              <ArrowUpRight className="size-3" />
-              {state.kpis.visitorsTrendPct}%
+            {realTrendPct !== null ? (
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                  realTrendPct >= 0
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-rose-50 text-rose-700"
+                }`}
+              >
+                {realTrendPct >= 0 ? (
+                  <ArrowUpRight className="size-3" />
+                ) : (
+                  <ArrowDownRight className="size-3" />
+                )}
+                {Math.abs(realTrendPct)}%
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+                {realViewsToday.toLocaleString("en-US")} مشاهدة اليوم
+              </span>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
+              <Globe className="size-3 text-sky-600" />
+              الموقع: {todayWeb.toLocaleString("en-US")}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
+              <Smartphone className="size-3 text-indigo-600" />
+              iOS: {todayIos.toLocaleString("en-US")}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
+              Android: {todayAndroid.toLocaleString("en-US")}
             </span>
           </div>
-          <p className="mt-1.5 text-[11px] font-medium text-slate-500">
-            عبر الموقع وتطبيقي iOS وAndroid
-          </p>
-        </div>
+        </button>
 
-        {/* Active Now */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        {/* Card 2: Real Active Now */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab("analytics")}
+          className="group rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs transition hover:border-emerald-400 hover:shadow-sm"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-slate-500">المتواجدون الآن</span>
+            <span className="text-xs font-extrabold text-slate-500">المتواجدون الآن (مباشر)</span>
             <span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
               <Activity className="size-4.5" />
             </span>
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <span className="size-2.5 animate-pulse rounded-full bg-emerald-500" />
+            <span
+              className={`size-2.5 rounded-full ${
+                realActiveNow > 0 ? "animate-pulse bg-emerald-500" : "bg-slate-300"
+              }`}
+            />
             <span className="text-2xl font-black text-[#0F172A]">
-              {state.kpis.activeNow.toLocaleString("en-US")}
+              {realActiveNow.toLocaleString("en-US")}
             </span>
-            <span className="text-xs font-bold text-slate-500">زائر نشط</span>
+            <span className="text-xs font-bold text-slate-500">زائر نشط الآن</span>
           </div>
-          <p className="mt-1.5 text-[11px] font-medium text-slate-500">
-            أعلى تفاعل: صفحة الباصات والأخبار المحلية
+          <p className="mt-1.5 truncate text-[11px] font-medium text-slate-500">
+            {realActiveNow > 0
+              ? `ويب: ${activeWeb} · تطبيقات: ${activeApps}${topActiveSection ? ` · الأعلى: ${topActiveSection}` : ""}`
+              : "لا يوجد زوار نشطون في هذه اللحظة · اضغط للتفاصيل"}
           </p>
-        </div>
+        </button>
 
-        {/* Published Articles */}
+        {/* Card 3: Real Published Articles from DB */}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-500">المقالات والأخبار المنشورة</span>
@@ -252,7 +360,7 @@ export function OverviewModule({
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-2xl font-black text-[#0F172A]">
-              {Math.max(state.kpis.publishedArticlesCount, publishedCount)}
+              {dbPublishedCount.toLocaleString("en-US")}
             </span>
             <button
               type="button"
@@ -263,11 +371,11 @@ export function OverviewModule({
             </button>
           </div>
           <p className="mt-1.5 text-[11px] font-medium text-slate-500">
-            {state.articles.filter((a) => a.status === "draft").length} مسودات جاهزة للمراجعة
+            {pendingModerationCount.toLocaleString("en-US")} عناصر ومسودات بانتظار المراجعة
           </p>
         </div>
 
-        {/* Live Services Health */}
+        {/* Card 4: Live Services Health */}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-500">حالة الخدمات المباشرة</span>
@@ -343,6 +451,14 @@ export function OverviewModule({
           <div className="space-y-2">
             <button
               type="button"
+              onClick={() => onNavigateTab("analytics")}
+              className="flex w-full items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-extrabold text-[#0F172A] transition hover:border-emerald-400 hover:bg-emerald-50"
+            >
+              <span>إحصائيات الزيارات والتطبيقات المباشرة</span>
+              <BarChart3 className="size-4 text-emerald-600" />
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigateTab("articles")}
               className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-extrabold text-[#0F172A] transition hover:border-[#EAB308] hover:bg-[#FEF9C3]/40"
             >
@@ -371,14 +487,6 @@ export function OverviewModule({
             >
               <span>إدارة خطوط باصات رهط ({state.buses.lines.length} خط)</span>
               <Bus className="size-4 text-[#EAB308]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("builder")}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-extrabold text-[#0F172A] transition hover:border-[#EAB308] hover:bg-[#FEF9C3]/40"
-            >
-              <span>ترتيب أقسام الصفحة الرئيسية</span>
-              <Layers className="size-4 text-[#EAB308]" />
             </button>
           </div>
         </SectionCard>

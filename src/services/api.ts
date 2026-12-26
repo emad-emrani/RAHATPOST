@@ -1,3 +1,5 @@
+import { adminLiveAnalytics } from "@/lib/analytics/api";
+import type { AnalyticsRangeKey, LiveAnalyticsSnapshot } from "@/lib/analytics/live-types";
 import { BUILTIN_LEAGUES } from "@/lib/news/matches";
 import { adminGetSocialFeed, adminSaveSocialFeed } from "@/lib/social-feed/api";
 import { DEFAULT_SOCIAL_FEED_STORE, sanitizeSocialFeedStore } from "@/lib/social-feed/types";
@@ -141,6 +143,28 @@ function mapAdminCategoryToStaff(cat: ArticleCategory): string {
   return "رهط";
 }
 
+
+export async function fetchLiveAnalyticsSnapshot(
+  range: AnalyticsRangeKey = "today",
+): Promise<LiveAnalyticsSnapshot | null> {
+  try {
+    const direct = await adminLiveAnalytics({ data: { range } });
+    if (direct?.authed && direct.snapshot) return direct.snapshot;
+  } catch {
+    /* fallback to admin RPC */
+  }
+  try {
+    const rpc = await callAdminServerRpc<{ ok?: boolean; snapshot?: LiveAnalyticsSnapshot }>(
+      "admin-live-analytics",
+      { range },
+    );
+    if (rpc?.ok && rpc.snapshot) return rpc.snapshot;
+  } catch {
+    /* offline */
+  }
+  return null;
+}
+
 export async function checkServerConnection(): Promise<{ online: boolean; latencyMs: number }> {
   const t0 = performance.now();
   try {
@@ -170,6 +194,7 @@ export async function loadAdminDashboardState(): Promise<{
         base = {
           ...base,
           ...parsed,
+          kpis: { ...base.kpis, services: parsed.kpis?.services ?? base.kpis.services, visitorsToday: 0, visitorsTrendPct: 0, activeNow: 0 },
           affiliate: sanitizeAffiliateStore(parsed.affiliate ?? base.affiliate),
           socialPosts: sanitizeSocialFeedStore(parsed.socialPosts ?? base.socialPosts),
           ads: {
@@ -209,7 +234,7 @@ export async function loadAdminDashboardState(): Promise<{
         base = {
           ...base,
           ...srv,
-          kpis: { ...base.kpis, ...(srv.kpis ?? {}) },
+          kpis: { ...base.kpis, services: srv.kpis?.services ?? base.kpis.services, visitorsToday: 0, visitorsTrendPct: 0, activeNow: 0 },
           ads: {
             ...base.ads,
             ...(srv.ads ?? {}),
@@ -434,13 +459,33 @@ export async function loadAdminDashboardState(): Promise<{
         pinnedAsHero: index === 0 && item.breaking,
         sendPushNotification: item.breaking,
         authorName: item.authorName || "تحرير رهط بوست",
-        views: 450 + index * 130,
+        views: 0,
         publishedAt: item.createdAt,
         updatedAt: item.createdAt,
       }));
       const existingCustom = base.articles.filter((a) => a.status === "draft");
       base.articles = [...dbArticles, ...existingCustom];
       base.kpis.publishedArticlesCount = dbArticles.length;
+    }
+
+    // Hydrate real live visitor KPIs & real article pageviews from PostgreSQL telemetry
+    const liveSnap = await fetchLiveAnalyticsSnapshot("today");
+    if (liveSnap) {
+      connectedToServer = true;
+      base.kpis.visitorsToday = liveSnap.today.visitors;
+      base.kpis.visitorsTrendPct = liveSnap.today.trendPct ?? 0;
+      base.kpis.activeNow = liveSnap.realtime.activeNow;
+      if (liveSnap.internal) {
+        base.kpis.publishedArticlesCount =
+          liveSnap.internal.staffNews + liveSnap.internal.readerNews;
+      }
+      base.articles = base.articles.map((art) => ({
+        ...art,
+        views:
+          liveSnap.articleViewsMap[art.id] ??
+          liveSnap.articleViewsMap[`rp-${art.id}`] ??
+          0,
+      }));
     }
 
     // Merge real Directory submissions from DB

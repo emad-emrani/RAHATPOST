@@ -15,7 +15,9 @@ import { BuilderModule } from "@/components/admin/BuilderModule";
 import { BusesModule } from "@/components/admin/BusesModule";
 import { DirectoryModule } from "@/components/admin/DirectoryModule";
 import { FeedsModule } from "@/components/admin/FeedsModule";
+import { AnalyticsModule } from "@/components/admin/AnalyticsModule";
 import { OverviewModule } from "@/components/admin/OverviewModule";
+import type { AnalyticsRangeKey, LiveAnalyticsSnapshot } from "@/lib/analytics/live-types";
 import { ScoresWeatherModule } from "@/components/admin/ScoresWeatherModule";
 import { SettingsModule } from "@/components/admin/SettingsModule";
 import type {
@@ -31,6 +33,7 @@ import type {
 import { INITIAL_ADMIN_DATA } from "@/data/mockData";
 import {
   checkServerConnection,
+  fetchLiveAnalyticsSnapshot,
   deleteArticleFromServer,
   loadAdminDashboardState,
   persistArticleToServer,
@@ -56,6 +59,10 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
   const [serverOnline, setServerOnline] = useState<boolean>(true);
   const [latencyMs, setLatencyMs] = useState<number>(28);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [liveAnalytics, setLiveAnalytics] = useState<LiveAnalyticsSnapshot | null>(null);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRangeKey>("today");
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
+  const [analyticsAutoRefresh, setAnalyticsAutoRefresh] = useState<boolean>(true);
 
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -98,6 +105,56 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
     },
     [currentRole],
   );
+
+  const refreshLiveAnalytics = useCallback(
+    async (overrideRange?: AnalyticsRangeKey) => {
+      const targetRange = overrideRange ?? analyticsRange;
+      setAnalyticsLoading(true);
+      try {
+        const snap = await fetchLiveAnalyticsSnapshot(targetRange);
+        if (snap) {
+          setLiveAnalytics(snap);
+          setState((prev) => ({
+            ...prev,
+            kpis: {
+              ...prev.kpis,
+              visitorsToday: snap.today.visitors,
+              visitorsTrendPct: snap.today.trendPct ?? 0,
+              activeNow: snap.realtime.activeNow,
+              publishedArticlesCount: snap.internal
+                ? snap.internal.staffNews + snap.internal.readerNews
+                : prev.kpis.publishedArticlesCount,
+            },
+            articles: prev.articles.map((art) => ({
+              ...art,
+              views:
+                snap.articleViewsMap[art.id] ??
+                snap.articleViewsMap[`rp-${art.id}`] ??
+                art.views,
+            })),
+          }));
+        }
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    [analyticsRange],
+  );
+
+  useEffect(() => {
+    void refreshLiveAnalytics(analyticsRange);
+  }, [analyticsRange, refreshLiveAnalytics]);
+
+  useEffect(() => {
+    if (!analyticsAutoRefresh) return;
+    if (activeTab !== "overview" && activeTab !== "analytics") return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshLiveAnalytics();
+      }
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [activeTab, analyticsAutoRefresh, refreshLiveAnalytics]);
 
   // Initial load + server health ping
   useEffect(() => {
@@ -202,6 +259,7 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
           currentRole={currentRole}
           onChangeRole={handleRoleChange}
           pendingMerchantCount={pendingMerchantCount}
+          activeVisitorsCount={liveAnalytics?.realtime.activeNow ?? 0}
           siteName={state.system.appearance.siteName}
         />
 
@@ -246,6 +304,9 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                 {activeTab === "overview" ? (
                   <OverviewModule
                     state={state}
+                    liveAnalytics={liveAnalytics}
+                    analyticsLoading={analyticsLoading}
+                    onRefreshAnalytics={() => void refreshLiveAnalytics()}
                     onNavigateTab={setActiveTab}
                     onPublishBreaking={async (nextBreaking: BreakingNewsBarConfig) => {
                       const nextState = appendAudit(
@@ -295,6 +356,19 @@ export function AdminDashboard({ onLogout }: { onLogout?: () => void }) {
                       );
                       pushToast(online ? "تم تفعيل الخدمة المباشرة" : "تم إيقاف الخدمة مؤقتاً");
                     }}
+                  />
+                ) : null}
+
+                {activeTab === "analytics" ? (
+                  <AnalyticsModule
+                    snapshot={liveAnalytics}
+                    range={analyticsRange}
+                    loading={analyticsLoading}
+                    autoRefresh={analyticsAutoRefresh}
+                    onChangeRange={(r) => setAnalyticsRange(r)}
+                    onToggleAutoRefresh={(next) => setAnalyticsAutoRefresh(next)}
+                    onRefreshNow={() => void refreshLiveAnalytics()}
+                    onNotify={(title, desc, type) => pushToast(title, desc, type ?? "success")}
                   />
                 ) : null}
 

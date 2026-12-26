@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Bus,
   CloudSun,
   LayoutDashboard,
@@ -27,7 +28,7 @@ export interface NavModuleMeta {
   badge?: number;
 }
 
-export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
+export function getAdminModules(pendingMerchantCount: number, activeVisitorsCount = 0): NavModuleMeta[] {
   return [
     {
       id: "overview",
@@ -35,6 +36,14 @@ export function getAdminModules(pendingMerchantCount: number): NavModuleMeta[] {
       shortLabel: "الرئيسية",
       icon: <LayoutDashboard className="size-5 shrink-0" />,
       allowedRoles: ["super_admin", "editor"],
+    },
+    {
+      id: "analytics",
+      label: "الإحصائيات والزيارات المباشرة",
+      shortLabel: "الإحصائيات",
+      icon: <BarChart3 className="size-5 shrink-0" />,
+      allowedRoles: ["super_admin", "editor"],
+      badge: activeVisitorsCount > 0 ? activeVisitorsCount : undefined,
     },
     {
       id: "articles",
@@ -126,6 +135,7 @@ export function AdminSidebar({
   currentRole,
   onChangeRole,
   pendingMerchantCount,
+  activeVisitorsCount = 0,
   siteName,
 }: {
   activeTab: AdminTabId;
@@ -137,9 +147,10 @@ export function AdminSidebar({
   currentRole: AdminUserRole;
   onChangeRole: (role: AdminUserRole) => void;
   pendingMerchantCount: number;
+  activeVisitorsCount?: number;
   siteName: string;
 }) {
-  const modules = getAdminModules(pendingMerchantCount).filter((m) =>
+  const modules = getAdminModules(pendingMerchantCount, activeVisitorsCount).filter((m) =>
     m.allowedRoles.includes(currentRole),
   );
 
@@ -215,7 +226,7 @@ export function AdminSidebar({
                   {m.badge ? (
                     <span
                       className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                        active ? "bg-[#0F172A] text-[#FACC15]" : "bg-rose-500 text-white"
+                        active ? "bg-[#0F172A] text-[#FACC15]" : m.id === "analytics" ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"
                       } ${isCollapsed ? "absolute -top-1 left-1" : ""}`}
                     >
                       {m.badge}

@@ -2,6 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import type { GaDashboard } from "./ga.server";
 import type { GscDashboard } from "./gsc.server";
 import type { InternalStats } from "./internal.server";
+import type {
+  AnalyticsRangeKey,
+  LiveAnalyticsSnapshot,
+  VisitorBeaconInput,
+  VisitorPlatform,
+} from "./live-types";
 
 async function level(): Promise<"owner" | "moderator" | null> {
   const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
@@ -21,6 +27,71 @@ export type StatsResult = {
   gsc: GscDashboard | null;
   gscError: string;
 };
+
+export const trackLiveVisitor = createServerFn({ method: "POST" })
+  .inputValidator((raw: Partial<VisitorBeaconInput>) => {
+    const platRaw = String(raw?.platform ?? "web_mobile");
+    const validPlats: VisitorPlatform[] = [
+      "ios_app",
+      "android_app",
+      "pwa_app",
+      "web_mobile",
+      "web_desktop",
+    ];
+    const platform: VisitorPlatform = validPlats.includes(platRaw as VisitorPlatform)
+      ? (platRaw as VisitorPlatform)
+      : "web_mobile";
+    return {
+      event: raw?.event === "heartbeat" ? ("heartbeat" as const) : ("pageview" as const),
+      visitorId: String(raw?.visitorId ?? "").slice(0, 64),
+      sessionId: String(raw?.sessionId ?? "").slice(0, 64),
+      platform,
+      osName: String(raw?.osName ?? "").slice(0, 32),
+      browserName: String(raw?.browserName ?? "").slice(0, 36),
+      path: String(raw?.path ?? "/").slice(0, 180),
+      pageTitle: String(raw?.pageTitle ?? "").slice(0, 140),
+      referrer: String(raw?.referrer ?? "").slice(0, 300),
+      lang: String(raw?.lang ?? "ar").slice(0, 8),
+      screenW: Number(raw?.screenW ?? 0) || 0,
+    };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean }> => {
+    try {
+      const { recordVisitorBeaconServer } = await import("./live.server");
+      return await recordVisitorBeaconServer(data);
+    } catch (error) {
+      console.error("[live-analytics] beacon failed", error);
+      return { ok: false };
+    }
+  });
+
+export const adminLiveAnalytics = createServerFn({ method: "POST" })
+  .inputValidator((i: { range?: string }) => {
+    const r = String(i?.range ?? "today");
+    const range: AnalyticsRangeKey = r === "7d" || r === "30d" ? r : "today";
+    return { range };
+  })
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      authed: boolean;
+      isOwner: boolean;
+      snapshot: LiveAnalyticsSnapshot | null;
+    }> => {
+      const lv = await level();
+      if (!lv) {
+        return { authed: false, isOwner: false, snapshot: null };
+      }
+      const { queryLiveAnalyticsSnapshot } = await import("./live.server");
+      const snapshot = await queryLiveAnalyticsSnapshot(data.range);
+      return {
+        authed: true,
+        isOwner: lv === "owner",
+        snapshot,
+      };
+    },
+  );
 
 export const adminStats = createServerFn({ method: "POST" })
   .inputValidator((i: { start?: string; end?: string }) => ({

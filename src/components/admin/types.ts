@@ -7,6 +7,7 @@ import type { AffiliateStoreConfig } from "@/lib/affiliate/types";
 
 export type AdminTabId =
   | "overview"
+  | "analytics"
   | "articles"
   | "feeds"
   | "builder"

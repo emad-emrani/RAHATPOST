@@ -157,6 +157,10 @@ export const Route = createFileRoute("/admin")({
               const access = await getAdminAccess();
               if (!access) {
                 rpcRes = { ok: false, authed: false, message: "يلزم تسجيل الدخول." };
+              } else if (rpcAction === "admin-live-analytics") {
+                const { queryLiveAnalyticsSnapshot } = await import("@/lib/analytics/live.server");
+                const snapshot = await queryLiveAnalyticsSnapshot(String(data.range ?? "today"));
+                rpcRes = { ok: true, snapshot };
               } else if (rpcAction === "admin-dashboard-load") {
                 const stRows = await sql.query<{ value: unknown }>(
                   `select value from auth_settings where key = 'rahat_admin_v3' limit 1`,

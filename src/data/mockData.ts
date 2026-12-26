@@ -266,10 +266,10 @@ export const INITIAL_ADMIN_DATA: AdminDashboardState = {
     updatedAt: new Date().toISOString(),
   },
   kpis: {
-    visitorsToday: 18420,
-    visitorsTrendPct: 14.6,
-    activeNow: 342,
-    publishedArticlesCount: 128,
+    visitorsToday: 0,
+    visitorsTrendPct: 0,
+    activeNow: 0,
+    publishedArticlesCount: 0,
     services: [
       {
         id: "buses",
